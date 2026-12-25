@@ -8,7 +8,7 @@ export const LIGHTS = 6; // moving lights at once, at most
 export const U = {
   uTime: { value: 0 },
   uLight: { value: null }, uDir: { value: null }, uBoxAt: { value: new THREE.Vector3() }, uBoxPer: { value: new THREE.Vector3() },
-  uTexC: { value: null }, uTexN: { value: null }, uNoise: { value: null }, uEnv: { value: null }, uBlood: { value: null },
+  uTexC: { value: null }, uTexN: { value: null }, uNoise: { value: null }, uEnv: { value: null }, uBlood: { value: null }, uHole: { value: null },
   uMapPer: { value: new THREE.Vector2(1 / 96, 1 / 96) },
   uLP: { value: Array.from({ length: LIGHTS }, () => new THREE.Vector4(0, -99, 0, 1)) },
   uLC: { value: Array.from({ length: LIGHTS }, () => new THREE.Vector3()) },
@@ -113,7 +113,7 @@ const FRAG = /* glsl */ `
 ${LIGHT_GLSL}
 in vec3 vP; in vec3 vN; in vec2 vUv; in float vAo; in float vGlow; flat in int vLayer; flat in int vPal; in vec3 vTint;
 uniform sampler2DArray uTexC, uTexN;
-uniform sampler2D uNoise, uBlood;
+uniform sampler2D uNoise, uBlood, uHole;
 uniform vec2 uMapPer;
 uniform vec3 uPal[8];
 uniform float uCut, uWet, uGain, uNear;
@@ -129,6 +129,7 @@ void main() {
   if (!gl_FrontFacing) G = -G;
   #ifdef CUTTOP
   if (vP.y > uCut) discard;
+  if (G.y > .7) { float hy = texture(uHole, vP.xz * uMapPer).r; if (abs(vP.y - hy) < .1) discard; } // a trapdoor stands open here
   #endif
   // Whatever hangs right in front of the camera thins out
   if (abs(G.y) < .8) { float dn = distance(cameraPosition, vP); if (dn < uNear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > dn / uNear * 1.8 - .8) discard; }

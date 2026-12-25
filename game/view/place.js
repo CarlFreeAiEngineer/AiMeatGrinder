@@ -1,6 +1,7 @@
 // Puts the finished place on the stage: draws only the pieces the camera can see, and moves the machines.
 import * as THREE from "./lib/three.js";
 import { CHUNK } from "./city.js";
+import { L, Mesh } from "./mesh.js";
 import { geometry, LIGHT_GLSL, solid, surface, U } from "./glsl.js";
 
 const ACID_FS = /* glsl */ `
@@ -29,6 +30,8 @@ export class Place {
       m.matrixAutoUpdate = false, (m.cx = c.cx), (m.cy = c.cy), this.root.add(m);
       return m;
     });
+    // Where a hidden trap has opened: the height of the floor that is gone
+    this.holes = new THREE.DataTexture(new Float32Array(map.w * map.h).fill(-99), map.w, map.h, THREE.RedFormat, THREE.FloatType), (this.holes.needsUpdate = true), (U.uHole.value = this.holes), this.open = new Map();
     this.wall = Uint8Array.from(map.tiles, (t) => (t === "#" ? 1 : 0));
     this.seen = new Uint8Array(map.w * map.h).fill(1), this.all = true;
     if (city.acid.i.length) {
@@ -93,6 +96,21 @@ export class Place {
     if (this.spikes.has(i)) return;
     const m = new THREE.Mesh(this.kit.spikes, this.moving), w = this.map.w;
     m.position.set((i % w) * 2, this.map.floor[i], ((i / w) | 0) * 2), this.root.add(m), this.spikes.set(i, m), (m.born = U.uTime.value);
+  }
+
+  /** The server changed a tile: a trap opened under someone, or was mended. */
+  changed(i, tile, floor) {
+    const map = this.map, was = this.open.get(i);
+    if (this.spikes.has(i) && tile !== "^") this.root.remove(this.spikes.get(i)), this.spikes.delete(i);
+    if (tile === "^") this.addSpikes(i);
+    if (was) this.root.remove(was.g), this.open.delete(i);
+    const flat = was ? was.floor : map.floor[i], deep = floor < flat - 0.2 && (tile === "G" || tile === "~");
+    this.holes.image.data[i] = deep ? flat : -99, (this.holes.needsUpdate = true), (map.floor[i] = floor);
+    if (!deep) return;
+    const g = new THREE.Group(), kind = tile === "G" ? "shaft" : "tray";
+    g.add(new THREE.Mesh((this.kit[kind] ??= hole(kind)), this.moving)), g.position.set((i % map.w) * 2 + 1, flat, ((i / map.w) | 0) * 2 + 1);
+    if (tile === "~" && this.acidMat) { const q = new THREE.Mesh(new THREE.PlaneGeometry(1.96, 1.96).rotateX(-Math.PI / 2), this.acidMat); q.position.y = -0.3, g.add(q); }
+    this.root.add(g), this.open.set(i, { g, floor: flat });
   }
 
   machine(m, k) {
@@ -189,4 +207,14 @@ export class Place {
     }
     return 1;
   }
+}
+
+/** What shows when the floor opens: a square shaft with its two flaps hanging, or a shallow tray for acid. */
+function hole(kind) {
+  const m = new Mesh(), D = kind === "shaft" ? 7 : 0.6, quad = (a, b, c, d, n, layer, ao, glow = 0) => m.quad(...[a, b, c, d].map((p) => m.v(p[0], p[1], p[2], ...n, p[0] + p[2], p[1], layer, p[1] < -1 ? ao * 0.55 : ao, p[1] < -1 ? glow : 0)));
+  m.at(0, 0, 0);
+  for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const t = [-z, x], P = (s, y) => [x + t[0] * s, y, z + t[1] * s]; quad(P(1, -D), P(-1, -D), P(-1, 0), P(1, 0), [-x, 0, -z], L.rust, 0.8, 0.5), m.box(x * 0.97, -0.04, z * 0.97, x ? 0.1 : 2, 0.1, z ? 0.1 : 2, L.iron); }
+  if (kind === "shaft") { m.pal = 1; quad([-1, -D, -1], [-1, -D, 1], [1, -D, 1], [1, -D, -1], [0, 1, 0], L.brick, 1, 1); m.pal = 0; for (const s of [-1, 1]) m.box(s * 0.9, -0.52, 0, 0.06, 0.95, 1.86, L.tread); for (let k = -3; k <= 3; k++) m.horn([k * 0.28, -D, (k % 2) * 0.4], [0, 1, 0], [0, 0, 0], 1.3, 0.1, L.iron, { sides: 5, steps: 3 }); }
+  else quad([-1, -D, -1], [-1, -D, 1], [1, -D, 1], [1, -D, -1], [0, 1, 0], L.copper, 0.7);
+  return geometry(m.done());
 }

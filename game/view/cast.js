@@ -91,7 +91,7 @@ export class Cast {
       case "noise": this.noise(e); return;
     }
   }
-  warm(x, z, much) { this.heat.push({ x, z, t: U.uTime.value, much }); if (this.heat.length > 120) this.heat.shift(); }
+  warm(x, z, much) { if (this.place.blocked(x, z)) return; this.heat.push({ x, z, t: U.uTime.value, much }); if (this.heat.length > 120) this.heat.shift(); }
 
   hit(e, c) {
     const by = this.all.get(e.by), p = v1.set(e.x, e.z, e.y), head = e.part === "head" ? "head" : c.r.idx.chest !== undefined ? "chest" : "root";

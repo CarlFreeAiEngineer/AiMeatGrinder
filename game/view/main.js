@@ -96,7 +96,16 @@ const skins = Promise.all(BODIES.map((name, k) => work(k % 2 ? worker : second, 
 U.uNoise.value = noiseTexture(), (U.uEnv.value = mirrorRoom(renderer));
 const paints = materials(renderer, size, () => tick(0.01));
 
+/** Traps that are open when we arrive are drawn shut first and then opened, so that the Grinder is the only pit. */
+function shutTraps(map) {
+  const { w, tiles, floor } = map, G = new Set(), t = [...tiles], open = []; let best = [];
+  for (let i = 0; i < t.length; i++) if (t[i] === "G") G.add(i);
+  for (const i of G) { const l = [i]; G.delete(i); for (const k of l) for (const d of [1, -1, w, -w]) if (G.has(k + d)) G.delete(k + d), l.push(k + d); if (l.length > best.length) open.push(...best), (best = l); else open.push(...l); }
+  const f = [...floor], was = open.map((i) => [i, "G", floor[i]]); for (const i of open) t[i] = ".", (f[i] += 6);
+  return [{ ...map, tiles: t.join(""), floor: f }, was];
+}
 async function begin(m) {
+  const [map, opened] = shutTraps(m.map); m = { ...m, map };
   starting = true, step(done, "Lighting the furnaces");
   const [tex, data, bodies] = await Promise.all([paints, work(worker, { job: "city", map: m.map, rich: phone ? 1 : 2 }), skins]);
   geos ??= Object.fromEntries(bodies), step(0.9, "Letting them in");
@@ -110,6 +119,7 @@ async function begin(m) {
   let slowFor = 0; watch.on.slow = (s) => { if (cast.lag < 5) slowFor = s; }, (begin.slow = (dt) => { slowFor -= dt, (cast.slow = slowFor > 0 ? 0.35 : 1); });
   climb(rung), (tier = null), climb(rung);
   renderer.setRenderTarget(shadow.rt), renderer.clear(), renderer.setRenderTarget(null); // so that its picture exists even if the first view is from above
+  for (const o of opened) place.changed(...o);
   cast.hello(hello), (starting = false);
   // Ask for every program now, so that the first fight does not stutter
   camera.position.set(m.map.w, 30, m.map.h), camera.lookAt(m.map.w, 0, m.map.h - 1), camera.updateMatrixWorld();
@@ -151,10 +161,12 @@ addEventListener("resize", () => place && fit());
 // ---- the line to the server ----
 const heard = [];
 function onMessage(m) {
-  if (m.t === "hello") { hello = m, (heard.length = 0); if (place && !starting) { if (m.map.tiles.length === hello.map.tiles.length && same(m.map)) cast.hello(m); else location.reload(); } else if (!starting) begin(m); }
+  if (m.t === "hello") { hello = m, (heard.length = 0); if (place && !starting) { if (m.map.tiles.length === hello.map.tiles.length && same(m.map)) retell(m.map), cast.hello(m); else location.reload(); } else if (!starting) begin(m); }
   else if (!cast || starting) heard.push(m), heard.length > 100 && heard.shift();
   else { if (heard.length) for (const h of heard.splice(0)) take(h); take(m); }
 }
+/** After a gap in the line: whatever changed in the floor meanwhile. */
+function retell(map) { for (let i = 0; i < map.tiles.length; i++) if (map.floor[i] !== place.map.floor[i] || (map.tiles[i] === "^") !== place.spikes.has(i)) place.changed(i, map.tiles[i], map.floor[i]); }
 const same = (map) => { let n = 0; for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] !== place.map.tiles[i]) n++; return n < 60; };
 function take(m) { if (m.t === "s") cast.snap(m, performance.now() / 1000); else if (m.t === "e") cast.events(m.list); }
 
