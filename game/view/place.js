@@ -22,7 +22,7 @@ export class Place {
     const { city, kit, light } = data;
     this.map = map, this.movers = movers, this.s = city.survey, this.data = city, this.light = light;
     this.root = new THREE.Group(), scene.add(this.root);
-    this.mat = surface({ cutTop: true }), this.moving = surface({ wet: 0.5 }), this.tinted = surface({ tint: true, wet: 0.6 }), this.both = surface({ both: true, wet: 0.4 });
+    this.mat = surface({ cutTop: true }), this.moving = surface({ wet: 0.5, cutTop: true }), this.tinted = surface({ tint: true, wet: 0.6, cutTop: true }), this.both = surface({ both: true, wet: 0.4, cutTop: true });
     this.kit = Object.fromEntries(Object.entries(kit).map(([k, m]) => [k, geometry(m)]));
     this.chunks = city.chunks.map((c) => {
       const m = new THREE.Mesh(geometry(c), this.mat);
@@ -85,6 +85,7 @@ export class Place {
     return t;
   }
   tile(x, z) { const { w, h } = this.map, X = Math.floor(x / 2), Z = Math.floor(z / 2); return X < 0 || Z < 0 || X >= w || Z >= h ? -1 : Z * w + X; }
+  shut = new Set(); // tiles a door or a crusher fills just now
   blocked(x, z) { const i = this.tile(x, z); return i < 0 || this.wall[i] === 1; }
   floorAt(x, z) { const i = this.tile(x, z); return i < 0 ? 0 : this.lifted?.[i] ?? this.map.floor[i]; }
   ceilAt(x, z) { const i = this.tile(x, z); return i < 0 ? 6 : this.s.ceil[i]; }
@@ -171,6 +172,7 @@ export class Place {
       if (o.kind === "drain") { let d = o.to - o.v; if (Math.abs(d) > 6) o.v = o.to, d = 0; o.v += d * Math.min(1, dt * 9); }
       else o.v += (o.to - o.v) * Math.min(1, dt * (o.kind === "crusher" ? 16 : 11));
       o.speed = (o.v - before) / Math.max(dt, 1e-3);
+      if (o.kind === "door" || o.kind === "crusher") { const shut = o.kind === "door" ? o.v < 0.85 : o.v > 0.15; for (const i of o.tiles) if (shut) this.shut.add(i); else this.shut.delete(i); }
       if (o.g.visible || o.kind === "lift") o.set?.(o.v);
       if (o.blade) o.blade.rotation.z = -time * 26;
     }
@@ -182,7 +184,7 @@ export class Place {
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz), n = Math.ceil(d / 0.12);
     for (let k = 1; k <= n; k++) {
       const t = k / n, x = a.x + dx * t, y = a.y + dy * t, z = a.z + dz * t;
-      const hit = (X, Z) => { const i = this.tile(X, Z); return i < 0 || this.wall[i] || y < (this.lifted?.[i] ?? this.map.floor[i]) + pad * 0.7 || y > this.s.ceil[i] - pad; };
+      const hit = (X, Z) => { const i = this.tile(X, Z); return i < 0 || this.wall[i] || this.shut.has(i) || y < (this.lifted?.[i] ?? this.map.floor[i]) + pad * 0.7 || y > this.s.ceil[i] - pad; };
       if (hit(x + pad, z) || hit(x - pad, z) || hit(x, z + pad) || hit(x, z - pad)) return Math.max(0, (k - 1) / n);
     }
     return 1;

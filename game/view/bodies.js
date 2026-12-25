@@ -215,7 +215,7 @@ function crawler() {
     for (let q = 0; q < 4; q++) c.horn("pin" + n, [1.0 + q * 0.07, 0.33, s * (0.36 - q * 0.018)], [0.2, 0, -s], [0, 0, 0], 0.06, 0.016, { part: 1, sides: 4, steps: 2 });
   }
   const legs = [];
-  [[0.26, 0.42], [-0.06, 0.05], [-0.38, -0.36]].forEach(([x, fx], row) => { for (const [s, n] of SIDES) legs.push(leg(c, "l" + row + n, row === 0 ? "chest" : row === 1 ? "root" : "rear", [[x, 0.38, s * 0.27], [x + (fx - x) * 0.5, 0.64, s * 0.58], [fx, 0.24, s * 0.8], [fx, 0.02, s * 0.86]], [0.07, 0.045, 0.034, 0.018], 4 + row * 2 + (s > 0 ? 1 : 0), { alt: 0.85, flesh: 0.1, flesh2: 0.1, bellies: 3, low: 2 })); });
+  [[0.32, 0.7], [-0.04, 0.14], [-0.4, -0.5]].forEach(([x, fx], row) => { for (const [s, n] of SIDES) legs.push(leg(c, "l" + row + n, row === 0 ? "chest" : row === 1 ? "root" : "rear", [[x, 0.38, s * 0.27], [x + (fx - x) * 0.5, 0.64, s * 0.58], [fx, 0.24, s * 0.8], [fx, 0.02, s * 0.86]], [0.07, 0.045, 0.034, 0.018], 4 + row * 2 + (s > 0 ? 1 : 0), { alt: 0.85, flesh: 0.1, flesh2: 0.1, bellies: 3, low: 2 })); });
   for (const l of legs) { const s = Math.sign(l.hip[2]); c.horn(l.name + "3", [l.toe[0], 0.09, l.toe[2]], [0, -1, s * 0.15], [0, 0, 0], 0.12, 0.022, { part: l.part, steps: 2 }); c.horn(l.name + "2", l.knee, [0, 0.8, s * 0.6], [0, 0, 0], 0.14, 0.024, { part: l.part, steps: 3 }); c.tear(l.part, l.name === "l0L" || l.name === "l0R" ? "chest" : l.name.startsWith("l1") ? "root" : "rear", l.name + "1", mix(l.hip, l.knee, 0.35), [0, 0.5, s], 0.06); }
   c.tear(1, "chest", "head", [0.48, 0.38, 0], [1, 0, 0], 0.15);
   return { clay: c, legs, height: 0.42, layers: ["chitin", "chitin", "mince"], eye: [0.9, 0.1, 0.05], stride: 0.42, vent: [0.4, 1, 0.12] };

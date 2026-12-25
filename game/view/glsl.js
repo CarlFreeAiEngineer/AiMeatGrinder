@@ -74,6 +74,7 @@ vec3 lit(vec3 P, vec3 G, vec3 N, vec3 V, vec3 base, float rough, float metal, fl
   float fe = pow(1. - nv, 5.);
   vec3 ks = f0 + (max(vec3(1. - rough), f0) - f0) * fe;
   c += env * (far * .8 + F * .2) * ks * ao * ao * 1.25;
+  c *= mix(.42, 1., sh);
   for (int k = 0; k < NL; k++) {
     vec3 d = uLP[k].xyz - P; float d2 = dot(d, d), r = uLP[k].w;
     float e = max(0., 1. - d2 / (r * r)); if (e <= 0.) continue;
@@ -175,7 +176,7 @@ void main() {
     bm = smoothstep(edge * .62, edge * .62 + .13, bl.r * 1.5) * step(.012, bl.r);
     float fresh = clamp(bl.g / max(bl.r, .02), 0., 1.), deep = smoothstep(.15, .8, bl.r);
     vec3 bc = mix(vec3(.06, .009, .006), vec3(mix(.17, .075, deep), .003, .004), fresh);
-    c = mix(c, bc, bm * mix(.82, .97, deep)); rough = mix(rough, mix(.5, .07, fresh * .8 + .2 * deep), bm); shine *= 1. - bm; n.xy *= 1. - .75 * bm * deep;
+    c = mix(c, bc, bm * mix(.82, .97, deep)); rough = mix(rough, mix(.5, .13, fresh * .8 + .2 * deep), bm); shine *= 1. - bm; n.xy *= 1. - .75 * bm * deep;
   }
   vec3 N = normalize(n.x * T + n.y * B + sqrt(max(.05, 1. - dot(n.xy, n.xy))) * G);
   vec3 col = lit(vP, G, N, V, c, rough, shine, ao, 0., vec3(0.));

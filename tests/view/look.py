@@ -6,7 +6,7 @@
 """Look at the display with a real graphics chip and no window, and take pictures.
 
 Usage: uv run look.py [--url URL] [--size 1440x900] [--phone] [--q high|medium|low] [--out prefix] step ...
-Steps, in order:  wait:3   key:m   shot:name   eval:javascript   js:file.js   stats
+Steps, in order:  wait:3   key:m   shot:name   eval:javascript   js:file.js   tap:selector   frames:seconds   stats
 Without --url it serves this repository and opens the stand-in server (?fake).
 """
 import argparse, functools, http.server, json, sys, threading, time
@@ -32,13 +32,13 @@ def serve() -> int:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--url"), p.add_argument("--size", default="1440x900"), p.add_argument("--phone", action="store_true"), p.add_argument("--q", default="")
-    p.add_argument("--query", default=""), p.add_argument("steps", nargs="*")
+    p.add_argument("--uncap", action="store_true", help="draw as fast as it can, to measure"), p.add_argument("--query", default=""), p.add_argument("steps", nargs="*")
     a = p.parse_args()
     w, h = map(int, a.size.split("x"))
     base = a.url or f"http://127.0.0.1:{serve()}/game/index.html?fake"
     url = base + ("&" if "?" in base else "?") + "test" + (f"&q={a.q}" if a.q else "") + (f"&{a.query}" if a.query else "")
     with sync_playwright() as pw:
-        b = pw.chromium.launch(channel="chromium", headless=True, args=["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required", "--mute-audio"])
+        b = pw.chromium.launch(channel="chromium", headless=True, args=["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required", "--mute-audio", *(["--disable-frame-rate-limit", "--disable-gpu-vsync"] if a.uncap else [])])
         c = b.new_context(viewport={"width": 390, "height": 844} if a.phone else {"width": w, "height": h}, device_scale_factor=2 if a.phone else 1, is_mobile=a.phone, has_touch=a.phone)
         page = c.new_page()
         said: dict[str, int] = {}
@@ -64,6 +64,7 @@ def main() -> None:
             elif k == "eval": print(json.dumps(page.evaluate(v))[:3000])
             elif k == "js": print(json.dumps(page.evaluate(Path(v).read_text(encoding="utf-8")))[:3000])
             elif k == "tap": page.click(v)
+            elif k == "frames": print(json.dumps(page.evaluate("""(s) => new Promise((ok) => { const l = [], t0 = performance.now(); let p = t0; const f = (t) => { l.push(t - p), (p = t); if (t - t0 < s * 1000) requestAnimationFrame(f); else { l.shift(), l.sort((a, b) => a - b); const q = (x) => +l[Math.floor(l.length * x)].toFixed(1); ok({ frames: l.length, middle: q(.5), p95: q(.95), p99: q(.99), worst: q(.9999), mb: Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1e6), ...grinder.stats() }); } }; requestAnimationFrame(f); })""", float(v))))
             elif k == "stats": print(json.dumps(page.evaluate("grinder.stats()")))
         b.close()
 

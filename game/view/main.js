@@ -109,6 +109,7 @@ async function begin(m) {
   cast.on.die = (e, c, by) => { watch.died(c, by), glass.died(e, c, by); };
   let slowFor = 0; watch.on.slow = (s) => { if (cast.lag < 5) slowFor = s; }, (begin.slow = (dt) => { slowFor -= dt, (cast.slow = slowFor > 0 ? 0.35 : 1); });
   climb(rung), (tier = null), climb(rung);
+  renderer.setRenderTarget(shadow.rt), renderer.clear(), renderer.setRenderTarget(null); // so that its picture exists even if the first view is from above
   cast.hello(hello), (starting = false);
   // Ask for every program now, so that the first fight does not stutter
   camera.position.set(m.map.w, 30, m.map.h), camera.lookAt(m.map.w, 0, m.map.h - 1), camera.updateMatrixWorld();
@@ -137,8 +138,8 @@ function loop(t) {
   if (c?.painDir) f.uHitDir.value.set(seen.copy(c.painDir).transformDirection(camera.matrixWorldInverse).x, 0);
   // The eye gets used to dark and bright places
   const l = place.light, [nx, ny, nz] = l.size, p = camera.position, q = watch.above ? null : ((Math.max(0, Math.min(nz - 1, Math.floor(p.z))) * ny + Math.max(0, Math.min(ny - 1, Math.floor(((p.y - l.y0) / (l.y1 - l.y0)) * ny)))) * nx + Math.max(0, Math.min(nx - 1, Math.floor(p.x)))) * 4;
-  const lum = q === null ? 0.9 : half(l.light[q]) * 0.35 + half(l.light[q + 1]) * 0.55 + half(l.light[q + 2]) * 0.1, wantE = watch.above ? 1.5 : Math.max(0.75, Math.min(1.9, 1.25 / Math.pow(Math.max(0.12, lum), 0.45)));
-  f.uExp.value += (wantE - f.uExp.value) * (watch.fresh ? 1 : Math.min(1, dt * 2.5)), (post.fogM.uniforms.uThick.value = watch.above ? 0.006 : 0.009), (post.fogM.uniforms.uFar.value = watch.above ? 400 : 60);
+  const lum = q === null ? 0.9 : half(l.light[q]) * 0.35 + half(l.light[q + 1]) * 0.55 + half(l.light[q + 2]) * 0.1, wantE = watch.above ? 1.5 : Math.max(0.85, Math.min(2.2, 1.5 / Math.pow(Math.max(0.12, lum), 0.45)));
+  f.uExp.value += (wantE - f.uExp.value) * (watch.fresh ? 1 : Math.min(1, dt * 2.5)), (post.fogM.uniforms.uThick.value = watch.above ? 0.016 : 0.009), (post.fogM.uniforms.uFar.value = watch.above ? 400 : 60);
   if (tier === "high" && !watch.above) drawShadow(c ? c.pos : p); else U.uShadowOn.value = 0; if (tier === "high" && !watch.above) U.uShadowOn.value = 1;
   post.render(scene, camera, frame);
   sounds.hear(camera, dt, watch.above), glass.step(cast, c, camera, watch.above, frame);

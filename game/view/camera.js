@@ -84,15 +84,28 @@ export class Watch {
     const sep = pair ? foe.pos.distanceTo(c.pos) : 0, axis = pair ? Math.atan2(foe.pos.z - c.pos.z, foe.pos.x - c.pos.x) : c.a;
     let best = null, score = -1;
     const size = c.r.height;
-    for (let k = 0; k < 14; k++) {
-      const low = Math.random() < 0.6, off = pair ? (Math.random() < 0.5 ? 1 : -1) * (0.8 + Math.random() * 1.2) : Math.PI * (0.55 + Math.random() * 0.9), a = axis + off, d = (pair ? 2.5 + sep * 0.62 : 3) * (0.9 + size * 0.55) * (0.85 + Math.random() * 0.4), h = low ? 0.15 + Math.random() * 0.5 : 1.3 + Math.random() * 1.8;
+    for (let k = 0; k < 26; k++) {
+      const low = Math.random() < 0.6, off = pair ? (Math.random() < 0.5 ? 1 : -1) * (0.8 + Math.random() * 1.2) : Math.PI * (0.55 + Math.random() * 0.9), a = axis + off, d = (pair ? 2.5 + sep * 0.62 : 3) * (1 + size * 0.75) * (0.85 + Math.random() * 0.4), h = low ? 0.15 + Math.random() * 0.5 : 1.3 + Math.random() * 1.8;
       v1.set(look.x + Math.cos(a) * d, look.y + h, look.z + Math.sin(a) * d);
-      const r = this.place.reach(look, v1, 0.35); let crowd = 0;
-      v2.lerpVectors(look, v1, r); for (const l of [this.cast.all.values(), this.cast.dead]) for (const b of l) if (b.pos.distanceToSquared(v2) < (b.body === "brute" ? 5 : 2.5)) crowd++;
-      const s = r * (1 + Math.random() * 0.35) * (r * d < 1.8 ? 0.2 : 1) * 0.35 ** crowd;
+      const r = this.place.reach(look, v1, 0.55); let crowd = 0;
+      v2.lerpVectors(look, v1, r); crowd += this.inWay(look, v2, c, foe); for (const l of [this.cast.all.values(), this.cast.dead]) for (const b of l) if (b.pos.distanceToSquared(v2) < (b.body === "brute" ? 5 : 2.5)) crowd++;
+      const s = r * (1 + Math.random() * 0.35) * (r * d < 1.6 + size * 0.9 ? 0.15 : 1) * 0.35 ** crowd;
       if (s > score) score = s, (best = { a: a - axis, d: d * Math.min(1, r * 0.95), h: h * r, turn: (Math.random() - 0.5) * 0.24, pair, axis, foe: foe?.id, low });
     }
     return { ...best, from: T, until: T + 5.5 + Math.random() * 4, id: c.id, fov: 44 + Math.random() * 16 };
+  }
+
+  /** How many other bodies stand between two points. */
+  inWay(a, b, c, foe) {
+    let n = 0; const dx = b.x - a.x, dz = b.z - a.z, l = dx * dx + dz * dz || 1;
+    for (const o of this.cast.all.values()) { if (o === c || o === foe) continue; const t = clamp(((o.pos.x - a.x) * dx + (o.pos.z - a.z) * dz) / l, 0, 1); if (Math.hypot(a.x + dx * t - o.pos.x, a.z + dz * t - o.pos.z) < (o.body === "brute" ? 0.9 : 0.5) && Math.abs(o.pos.y - a.y) < 2.5) n++; }
+    return n;
+  }
+  /** Whether the Director's subject is lost to view: behind something, out of the picture, or on top of us. */
+  poor(c) {
+    v2.copy(c.pos).setY(c.pos.y + c.r.height);
+    if (v2.distanceTo(this.camera.position) < 1 + c.r.height * 0.8 || this.place.reach(v2, this.camera.position, 0.05) < 0.93 || this.inWay(v2, this.camera.position, c, this.cast.all.get(c.foe))) return true;
+    v2.project(this.camera); return v2.z > 1 || Math.abs(v2.x) > 0.8 || Math.abs(v2.y) > 0.85;
   }
 
   step(dt, time) {
@@ -103,10 +116,10 @@ export class Watch {
     if (this.mode === "direct") {
       if (!this.dying) {
         const s = this.shot, cur = s && this.cast.all.get(s.id);
-        this.lost = cur && s ? (this.place.reach(v2.copy(cur.pos).setY(cur.pos.y + cur.r.height), cam.position, 0.05) < 0.93 ? (this.lost ?? 0) + dt : 0) : 9;
+        this.lost = cur && s ? (!this.fresh && time - s.from > 0.2 && this.poor(cur) ? (this.lost ?? 0) + dt : 0) : 9;
         const b = this.best();
         const better = b && cur && b !== cur && time - s.from > 4.5 && this.worth(b) > this.worth(cur) + 3;
-        if (!s || !cur || time > s.until || better || this.lost > 0.9) { const w = b ?? cur; if (w) { const same = cur === w && this.lost < 0.9; this.shot = this.plan(w), (this.subject = w), (this.who = w.id), (this.fresh = true), this.on.change?.(); if (same) this.fresh = true; } }
+        if (!s || !cur || time > s.until || better || this.lost > 0.55) { const w = b ?? cur; if (w) { const same = cur === w && this.lost < 0.55; this.shot = this.plan(w), (this.subject = w), (this.who = w.id), (this.fresh = true), this.on.change?.(); if (same) this.fresh = true; } }
       }
       c = this.dying ?? this.subject; const s = this.shot;
       if (!c || !s) { P.set(this.place.map.w, 26, this.place.map.h + 30), (look = v1.set(this.place.map.w, 0, this.place.map.h)), (this.fov = 45); }
@@ -115,9 +128,9 @@ export class Watch {
         v3.copy(c.pos); v3.y += c.dead ? 0.5 : c.r.height * 1.15;
         if (s.pair && foe && foe !== c && foe.pos.distanceTo(c.pos) < 13) v3.lerp(v2.copy(foe.pos).setY(foe.pos.y + foe.r.height), 0.45);
         if (this.fresh) this.aim.copy(v3); else this.aim.lerp(v3, 1 - Math.exp(-dt * 6));
-        const a = s.axis + s.a + s.turn * (time - s.from), foeD = foe ? Math.min(12, foe.pos.distanceTo(c.pos)) : 0, d = Math.max(s.d, s.pair ? 2 + foeD * 0.75 : 0) * (1 - 0.05 * Math.min(1, (time - s.from) / 6));
+        const a = s.axis + s.a + s.turn * (time - s.from), foeD = foe ? Math.min(12, foe.pos.distanceTo(c.pos)) : 0, d = (innerWidth < innerHeight ? 1.4 : 1) * Math.max(s.d, s.pair ? 2 + foeD * 0.75 : 0) * (1 - 0.05 * Math.min(1, (time - s.from) / 6));
         v1.set(this.aim.x + Math.cos(a) * d, this.aim.y + s.h, this.aim.z + Math.sin(a) * d);
-        const r = this.place.reach(this.aim, v1, 0.3); this.boom = this.fresh ? r : Math.min(r, this.boom + dt * 0.6);
+        const r = this.place.reach(this.aim, v1, 0.5); this.boom = this.fresh ? r : Math.min(r, this.boom + dt * 0.6);
         P.lerpVectors(this.aim, v1, Math.max(0.25, this.boom)), (look = this.aim), (this.fov = innerWidth < innerHeight ? Math.min(75, s.fov * 1.25) : s.fov), (stiff = this.fresh ? 1e9 : 9);
       }
     } else if (this.mode === "map") {
@@ -143,7 +156,7 @@ export class Watch {
       v3.copy(c.pos); v3.y += c.dead ? 0.6 : e * c.size;
       if (!this.aim0) this.aim.copy(v3), (this.aim0 = true); this.aim.lerp(v3, 1 - Math.exp(-dt * 13));
       v1.set(this.aim.x + Math.cos(yaw) * Math.cos(p) * far, this.aim.y + Math.sin(p) * far, this.aim.z + Math.sin(yaw) * Math.cos(p) * far);
-      const r = this.place.reach(this.aim, v1, 0.28); this.boom = r < this.boom ? r : Math.min(r, this.boom + dt * 1.1);
+      const r = this.place.reach(this.aim, v1, 0.42); this.boom = r < this.boom ? r : Math.min(r, this.boom + dt * 1.1);
       P.lerpVectors(this.aim, v1, Math.max(0.16, this.boom));
       // Look a little past it, to see what it sees
       look = v2.copy(this.aim).add(v3.set(Math.cos(this.smoothYaw), 0, Math.sin(this.smoothYaw)).multiplyScalar(c.dead ? 0 : 1.3 * Math.max(0, Math.cos(o.yaw + extra)))), (look.y += 0.15), (this.fov = 60), (stiff = 16);

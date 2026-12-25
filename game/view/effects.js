@@ -36,9 +36,9 @@ in vec2 v; in vec4 vC; flat in int vK; in float vT, vS; out vec4 o; uniform samp
 void main() {
   float r = length(v), a = 0., add = 0.; vec3 c = vC.rgb;
   if (vK == 0 || vK == 10) { a = smoothstep(1., .55, length(v * vec2(1., .8))); c *= 1. + 2.2 * smoothstep(.5, .0, length(v - vec2(.25, .3))); }
-  else if (vK == 1) { float n = texture(uNoise, v * .23 + vS).g * .6 + texture(uNoise, v * .5 + vS * 3.).b * .5; a = smoothstep(.2, .75, n * (1.25 - r)) * (1. - vT) ; }
+  else if (vK == 1) { float n = texture(uNoise, v * .23 + vS).g * .6 + texture(uNoise, v * .5 + vS * 3.).b * .5; a = smoothstep(.2, .75, n * (1.25 - r)) * smoothstep(1., .55, r) * (1. - vT); }
   else if (vK == 2 || vK == 9) { a = smoothstep(1., 0., abs(v.x)) * smoothstep(1., .6, abs(v.y)); a *= vK == 2 ? 1. - vT * vT : 1.; add = 1.; }
-  else if (vK == 3) { float n = texture(uNoise, v * .16 + vS * 5. + vT * .06).r * .7 + texture(uNoise, v * .37 + vS * 9. - vT * .1).g * .45; a = smoothstep(.25, .95, n * (1.35 - r * 1.25)) * smoothstep(0., .18, vT) * (1. - vT) ; if (r > 1.) a = 0.; }
+  else if (vK == 3) { float n = texture(uNoise, v * .16 + vS * 5. + vT * .06).r * .7 + texture(uNoise, v * .37 + vS * 9. - vT * .1).g * .45; a = smoothstep(.25, .95, n * (1.35 - r * 1.25)) * smoothstep(1., .7, r) * smoothstep(0., .18, vT) * (1. - vT) ; if (r > 1.) a = 0.; }
   else if (vK == 4) { float n = texture(uNoise, v * vec2(.22, .16) + vec2(vS * 7., -uTime * .5 + vS)).g; float f = smoothstep(.15, .8, n * 1.35 * (1.15 - r)) * (1. - vT); a = f; c *= mix(vec3(.5, .08, .02), vec3(1.5, 1.1, .55), f * f); add = .92; if (r > 1.) a = 0.; }
   else if (vK == 5) { float an = atan(v.y, v.x); float st = pow(abs(cos(an * 2.5 + vS * 6.)), 6.) * .5 + .5; a = pow(max(0., 1. - r / st), 2.) * (1. - vT) + pow(max(0., 1. - r), 5.) * 2. * (1. - vT); add = 1.; }
   else if (vK == 6) { a = smoothstep(1., 0., r) * (1. - vT) * (.6 + .4 * sin(uTime * 14. + vS * 40.)); add = 1.; }
@@ -112,7 +112,7 @@ export class Effects {
     this.cbuf = new THREE.InstancedBufferAttribute(new Float32Array(this.CN * 4), 4), this.cbuf.setUsage(THREE.DynamicDrawUsage), cg.setAttribute("aA", this.cbuf);
     this.touch = new THREE.Mesh(cg, new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: "in vec4 aA; out vec2 v; void main(){ v = position.xy; gl_Position = projectionMatrix * viewMatrix * vec4(aA.x + position.x * aA.w, aA.y + .03, aA.z + position.y * aA.w, 1.); }",
-      fragmentShader: "in vec2 v; out vec4 o; void main(){ float r = length(v); float a = 1. - smoothstep(0., 1., r); o = vec4(0., 0., 0., a * a * .8); }" }));
+      fragmentShader: "in vec2 v; out vec4 o; void main(){ float r = length(v); float a = 1. - smoothstep(0., 1., r); o = vec4(0., 0., 0., a * .72); }" }));
     this.touch.frustumCulled = false, (this.touch.renderOrder = 1), scene.add(this.touch), (this.cn = 0);
     // ---- meat that flies ----
     this.meat = surface({ wet: 1 });
@@ -143,14 +143,14 @@ export class Effects {
   bleed(p, dir, power = 1) {
     const floor = this.place.floorAt(p.x, p.z), h = Math.max(0.05, p.y - floor), q = Math.min(3, power), n = Math.round(this.much * (5 + 13 * q));
     if (!this.far(p)) {
-      const red = [0.26, 0.007, 0.007];
+      const red = [0.12, 0.004, 0.004];
       for (let k = 0; k < n; k++) {
         const s = (1.5 + rnd() * 5.5) * (0.55 + q * 0.35), vx = dir.x * s + r2(1.5), vy = dir.y * s + rnd() * 2.6, vz = dir.z * s + r2(1.5);
         const fall = (vy + Math.sqrt(vy * vy + 2 * 14 * h)) / 14;
         this.put(K.drop, p.x + r2(0.06), p.y + r2(0.06), p.z + r2(0.06), vx, vy, vz, Math.min(fall, 1.6), 0.008 + rnd() * rnd() * 0.034, 0.008, red, { g: 14 });
         if (k % 3 === 0) { const x = p.x + vx * fall, z = p.z + vz * fall; if (!this.place.blocked(x, z)) this.splat(x, z, 0.08 + rnd() * 0.22, 0.5, 1, rnd() * 6, 1, fall); }
       }
-      for (let k = 0; k < Math.ceil(this.much * (1 + q)); k++) this.put(K.mist, p.x, p.y, p.z, dir.x * 1.6 + r2(0.5), dir.y * 1.4 + 0.5 + r2(0.5), dir.z * 1.6 + r2(0.5), 0.35 + rnd() * 0.3, 0.08, 0.35 + 0.28 * q, [0.4, 0.012, 0.014], { a: 0.75, drag: 2.5 });
+      for (let k = 0; k < Math.ceil(this.much * (1 + q)); k++) this.put(K.mist, p.x, p.y, p.z, dir.x * 1.6 + r2(0.5), dir.y * 1.4 + 0.5 + r2(0.5), dir.z * 1.6 + r2(0.5), 0.35 + rnd() * 0.3, 0.08, 0.35 + 0.28 * q, [0.15, 0.005, 0.006], { a: 0.7, drag: 2.5 });
     }
     // Onto the wall behind
     for (let k = 0; k < 0.5 + q * 0.7; k++) {
@@ -202,7 +202,7 @@ export class Effects {
       const d2 = (e.x - this.near.x) ** 2 + (e.z - this.near.z) ** 2;
       if (d2 > 34 * 34 || !place.sees(e.x, e.z)) { e.next = 0.4 + rnd() * 0.4; continue; }
       if (e.kind === "steam") { e.next = 0.16 / Math.max(0.35, this.much); this.put(K.smoke, e.x + r2(0.4), e.y + 0.1, e.z + r2(0.4), r2(0.3), 1.1 + rnd(), r2(0.3), 3 + rnd() * 2, 0.35, 1.9 + rnd(), [0.6, 0.62, 0.65], { a: 0.2, drag: 0.35 }); }
-      else if (e.kind === "drip") { e.next = 0.5 + rnd() * 2; const f = place.floorAt(e.x, e.z), t = Math.sqrt((2 * (e.y - f)) / 12); this.put(K.drop, e.x, e.y, e.z, 0, 0, 0, t, 0.018, 0.018, [0.34, 0.006, 0.008], { g: 12 }), this.splat(e.x + r2(0.03), e.z + r2(0.03), 0.16 + rnd() * 0.1, 0.35, 0, 0, 1, t); }
+      else if (e.kind === "drip") { e.next = 0.5 + rnd() * 2; const f = place.floorAt(e.x, e.z), t = Math.sqrt((2 * (e.y - f)) / 12); this.put(K.drop, e.x, e.y, e.z, 0, 0, 0, t, 0.018, 0.018, [0.16, 0.005, 0.006], { g: 12 }), this.splat(e.x + r2(0.03), e.z + r2(0.03), 0.16 + rnd() * 0.1, 0.35, 0, 0, 1, t); }
       else if (e.kind === "bubble") { e.next = 0.5 + rnd() * 1.4; this.put(K.smoke, e.x + r2(0.7), e.y, e.z + r2(0.7), 0, 0.5, 0, 2.4, 0.3, 1.1, [0.3, 0.75, 0.16], { a: 0.2 }); if (rnd() < 0.4) this.put(K.ember, e.x + r2(0.8), e.y, e.z + r2(0.8), r2(0.2), 0.8 + rnd(), r2(0.2), 1, 0.03, 0.01, [0.8, 3.4, 0.4], { g: 1.4 }); }
       else if (e.kind === "pit") {
         e.next = 0.05 / Math.max(0.3, this.much); const a = rnd() * 6.3, r = Math.sqrt(rnd()) * e.R * 0.7;
@@ -241,7 +241,7 @@ export class Effects {
           const f = place.floorAt(g.p.x, g.p.z) + g.size * 0.4;
           if (g.p.y < f) { if (g.v.y < -2) this.splat(g.p.x, g.p.z, g.size * 2.6, 0.5, 1); g.p.y = f, (g.v.y *= -0.28), (g.v.x *= 0.55), (g.v.z *= 0.55), g.w.multiplyScalar(0.5); if (g.v.lengthSq() < 0.1) g.still = true; }
           const w = g.w.length() * dt; if (w > 1e-4) g.q.premultiply(q0.setFromAxisAngle(v1.copy(g.w).normalize(), w));
-          if ((g.drip -= dt) < 0) g.drip = 0.07, this.put(K.drop, g.p.x, g.p.y, g.p.z, r2(0.3), 0, r2(0.3), 0.4, 0.016, 0.01, [0.34, 0.006, 0.008], { g: 10 });
+          if ((g.drip -= dt) < 0) g.drip = 0.07, this.put(K.drop, g.p.x, g.p.y, g.p.z, r2(0.3), 0, r2(0.3), 0.4, 0.016, 0.01, [0.16, 0.005, 0.006], { g: 10 });
         }
         if (place.sees(g.p.x, g.p.z)) m.setMatrixAt(n++, this.m4.compose(g.p, g.q, v1.setScalar(g.size * (g.t > 23 ? (26 - g.t) / 3 : 1))));
       }

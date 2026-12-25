@@ -23,14 +23,15 @@ export class Post {
         float d = texture(tD, v).r;
         vec4 p = uInv * vec4(v * 2. - 1., d * 2. - 1., 1.); vec3 P = p.xyz / p.w;
         vec3 r = P - uEye; float len = min(length(r), uFar); r = normalize(r);
+        float t0 = uEye.y > 9. && r.y < 0. ? max(0., (uEye.y - 5.) / -r.y) : 0.; len = max(.01, len - t0); vec3 E = uEye + r * t0; // seen from above, the air starts at the roof
         float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy + uFrame * 5.588, vec2(.06711056, .00583715))));
         vec3 sum = vec3(0.); float tr = 1.;
         for (int i = 0; i < STEPS; i++) {
           float a = (float(i) + j) / float(STEPS), b = a * a * .7 + a * .3, dt = len * (1.4 * a + .3) / float(STEPS);
-          vec3 q = uEye + r * len * b;
+          vec3 q = E + r * len * b;
           vec4 l = texture(uLight, (q - uBoxAt) * uBoxPer);
           float n = texture(uNoise, q.xz * .045 + vec2(uTime * .012, q.y * .06 - uTime * .018)).r * texture(uNoise, q.zx * .021 + vec2(-uTime * .009, q.y * .11)).g * 4.;
-          float den = l.a * uThick * (.25 + n) * smoothstep(.0, 7., len * b);
+          float den = l.a * uThick * (.25 + n) * smoothstep(.0, 7., t0 + len * b);
           vec3 lc = l.rgb;
           for (int k = 0; k < LAMPS; k++) { vec3 e = uLP[k].xyz - q; float d2 = dot(e, e), w = max(0., 1. - d2 / (uLP[k].w * uLP[k].w)); lc += uLC[k] * w * w / (1. + d2) * .6; }
           float t = exp(-den * dt);

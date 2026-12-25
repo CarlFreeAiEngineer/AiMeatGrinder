@@ -72,7 +72,7 @@ export class Mesh {
   quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
 
   /** A shape drawn as [out, up, layer] points, pulled along x. Points run from the bottom up. */
-  profile(pts, x0, x1, { cols = 1, ao0 = 1, ao1 = 1, uoff = 0, glow = 0, hard = 0.7 } = {}) {
+  profile(pts, x0, x1, { cols = 1, ao0 = 1, ao1 = 1, uoff = 0, glow = 0, hard = 0.7, roof = true } = {}) {
     let run = 0;
     const H = pts[pts.length - 1][1];
     for (let k = 0; k + 1 < pts.length; k++) {
@@ -84,7 +84,7 @@ export class Mesh {
       const far = Math.max(...pts.map((p) => p[0]));
       for (const [y, z, r] of [[y0, z0, run], [y1, z1, run + len]]) {
         const row = [];
-        const low = Math.min(1, hard + 0.3 * Math.min(1, y / 0.8)) * Math.min(1, 0.6 + 0.4 * Math.min(1, (H - y) / 1.2)) * (1 - Math.min(0.45, (far - z) * 1.6));
+        const low = Math.min(1, hard + 0.3 * Math.min(1, y / 0.8)) * (roof ? Math.min(1, 0.6 + 0.4 * Math.min(1, (H - y) / 1.2)) * (1 - Math.min(0.45, (far - z) * 1.6)) : 1);
         for (let c = 0; c <= cols; c++) {
           const t = c / cols, x = x0 + (x1 - x0) * t;
           const side = Math.min(1, ao0 + t * cols * 0.9) * Math.min(1, ao1 + (1 - t) * cols * 0.9);

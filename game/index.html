@@ -17,7 +17,7 @@ button:focus-visible { outline: 2px solid var(--lamp); outline-offset: 2px; }
 [hidden] { display: none !important; }
 .glass { position: fixed; z-index: 2; text-shadow: 0 1px 3px #000, 0 0 12px #0009; pointer-events: none; user-select: none; -webkit-user-select: none; }
 .glass button { pointer-events: auto; }
-body.bare .glass { display: none; }
+body.bare .glass { display: none !important; }
 
 #title { left: max(18px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); }
 #title h1 { margin: 0; font-size: 21px; line-height: 1; font-weight: 800; letter-spacing: .01em; }
@@ -55,7 +55,7 @@ body.bare .glass { display: none; }
 @keyframes starve { to { opacity: .25; } }
 .gear { font-size: 15px; margin-top: 6px; } .gear b { font-weight: 800; }
 
-#thought { left: 50%; bottom: 104px; transform: translate(-50%, 8px); max-width: min(620px, 86vw); text-align: center; font: italic 500 21px/1.3 Georgia, "Times New Roman", serif; opacity: 0; transition: opacity .35s, transform .35s; color: #fff3df; }
+#thought { left: 50%; bottom: 104px; transform: translate(-50%, 8px); max-width: min(620px, 86vw); text-align: center; text-shadow: 0 1px 2px #000, 0 0 10px #000, 0 0 26px #000; font: italic 500 21px/1.3 Georgia, "Times New Roman", serif; opacity: 0; transition: opacity .35s, transform .35s; color: #fff3df; }
 #thought.on { opacity: 1; transform: translate(-50%, 0); } #thought::before { content: "\201C"; } #thought::after { content: "\201D"; }
 
 #bar { right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; }

@@ -99,7 +99,7 @@ export function buildKit(grinder) {
   if (grinder) {
     const R = grinder.R;
     const ring = (name, r0, r1, y0, y1, teeth, lean, big) => make(name, (m, r) => {
-      m.lathe([[r1, y1 - 0.5, L.rust, 0, 0.4], [r1 * 0.99, y1 - 0.05, L.iron], [r1 * 0.96, y1 + 0.05, L.iron], [(r0 + r1) / 2, (y0 + y1) / 2 + 0.05, L.iron], [r0 * 1.02, y0 + 0.03, L.rust, 0, 0.8], [r0, y0 - 0.1, L.rust, 0, 0.5], [r0, y0 - 1.1, L.rust, 0, 0.3]].reverse(), { sides: 48 });
+      m.lathe([[r1, y1 - 0.5, L.rust, 0, 0.4], [r1 * 0.99, y1 - 0.05, L.iron], [r1 * 0.96, y1 + 0.05, L.iron], [(r0 + r1) / 2, (y0 + y1) / 2 + 0.05, L.machine], [r0 * 1.02, y0 + 0.03, L.iron, 0, 0.8], [r0, y0 - 0.1, L.rust, 0, 0.5], [r0, y0 - 1.1, L.rust, 0, 0.3]].reverse(), { sides: 48 });
       for (let k = 0; k < teeth; k++) {
         const a = (k / teeth) * T, c = Math.cos(a), s = Math.sin(a);
         m.at(0, 0, 0, [c, 0, s], [0, 1, 0], [-s, 0, c]);
@@ -112,18 +112,21 @@ export function buildKit(grinder) {
         m.sheet(8, 2, (q, v) => {
           const u = 1 - q, x = r1 - 0.12 - u * w, y = y1 + (y0 - y1) * u, t = Math.sin(Math.min(1, u * 1.1 + 0.05) * 3.0);
           return [x, y + v * (0.12 + big * t), lean * u * u * 1.6 + v * v * lean * 0.55 * t - 0.09 * (1 - v)];
-        }, L.rust, { su: w, sv: big });
+        }, L.iron, { su: w, sv: big });
+        // Fangs as long as a leg, hooked in toward the middle
+        m.at(0, 0, 0);
+        { const f = a + 0.5 * (T / teeth), rr = r1 - 0.45; m.horn([Math.cos(f) * rr, y1 - 0.25, Math.sin(f) * rr], [-Math.cos(f) * 0.15, 1, -Math.sin(f) * 0.15], [-Math.cos(f) * 1.0, -0.15, -Math.sin(f) * 1.0], big * 2.6, big * 0.36, L.bone, { sides: 8, steps: 8 }); m.lathe([[big * 0.62, -0.1, L.iron], [big * 0.55, 0.12, L.iron], [big * 0.36, 0.2, L.iron]], { sides: 8, cx: Math.cos(f) * rr, cy: y1 - 0.2, cz: Math.sin(f) * rr }); }
         // Teeth on the ring between the blades
         for (let q = 0; q < 3; q++) {
           const b = a + ((q + 1) / 4) * (T / teeth), t = r() * 0.6 + 0.2, rr = r1 - t * (r1 - r0);
           m.at(0, 0, 0);
-          m.horn([Math.cos(b) * rr, y1 + (y0 - y1) * t, Math.sin(b) * rr], [-Math.cos(b) * 0.4 - Math.sin(b) * lean, 1.1, -Math.sin(b) * 0.4 + Math.cos(b) * lean], [0, 0, 0], big * 0.6, big * 0.17, r() < 0.3 ? L.bone : L.iron, { sides: 5, steps: 3 });
+          m.horn([Math.cos(b) * rr, y1 + (y0 - y1) * t, Math.sin(b) * rr], [-Math.cos(b) * 0.4 - Math.sin(b) * lean, 1.1, -Math.sin(b) * 0.4 + Math.cos(b) * lean], [0, 0, 0], big * 0.95, big * 0.2, r() < 0.45 ? L.bone : L.iron, { sides: 5, steps: 3 });
         }
         if (r() < 0.6) {
           const rr = r0 + r() * (r1 - r0);
           m.at(0, 0, 0);
           const yy = y0 + ((rr - r0) / (r1 - r0)) * (y1 - y0);
-          m.lathe([[0.32, -0.08, L.mince, 0, 0.6], [0.24, 0.1, L.mince], [0.08, 0.18, L.mince], [0, 0.18, L.mince]], { sides: 7, cx: Math.cos(a + 0.2) * rr, cy: yy, cz: Math.sin(a + 0.2) * rr });
+          m.lathe([[0.5, -0.1, L.mince, 0, 0.6], [0.4, 0.12, L.mince], [0.14, 0.24, L.mince], [0, 0.24, L.mince]], { sides: 7, cx: Math.cos(a + 0.2) * rr, cy: yy, cz: Math.sin(a + 0.2) * rr });
         }
       }
     });
@@ -145,7 +148,7 @@ export function buildKit(grinder) {
         const slope = 0.42, row = [];
         for (const [r, up, ny, ao] of [[core * 0.9, 0.09, 1, 0.5], [w * 0.92, 0.07, 1, 1], [w, 0, 0.1, 1], [w * 0.92, -0.07, -1, 0.8], [core * 0.9, -0.09, -1, 0.35]]) {
           const l = Math.hypot(1, slope);
-          row.push(m.v(c * r, y + up, s * r, (ny * s * slope) / l + (up ? 0 : c), ny / l, (-ny * c * slope) / l + (up ? 0 : s), a * r * 0.6, r, r > w * 0.85 ? L.iron : L.rust, ao));
+          row.push(m.v(c * r, y + up, s * r, (ny * s * slope) / l + (up ? 0 : c), ny / l, (-ny * c * slope) / l + (up ? 0 : s), a * r * 0.6, r, L.iron, ao));
         }
         id.push(row);
       }

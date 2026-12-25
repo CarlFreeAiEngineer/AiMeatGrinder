@@ -27,7 +27,7 @@ const THEMES = {
   acid: { low: [L.copper, L.tile, L.copper], up: [L.copper, L.machine, L.copper], trim: L.iron, floor: [L.slab, L.tread, L.copper], ceil: L.machine, lamps: [7, 6, 2], power: 0.8, fog: 1.3 },
   bone: { low: [L.bone, L.bone, L.slab], up: [L.bone, L.slab, L.bone], trim: L.bone, floor: [L.slab, L.bone, L.slab], ceil: L.slab, lamps: [5, 5, 6], power: 1, fog: 0.8 },
   cold: { low: [L.tile, L.tile, L.iron], up: [L.tile, L.machine, L.tile], trim: L.iron, floor: [L.tile, L.slab, L.slab], ceil: L.machine, lamps: [4, 7, 4], power: 1, fog: 1.2 },
-  drain: { low: [L.rust, L.iron, L.machine], up: [L.machine, L.iron, L.rust], trim: L.iron, floor: [L.tread, L.tread, L.iron], ceil: L.machine, lamps: [7, 1, 6], power: 1.1, fog: 1.1 },
+  drain: { low: [L.rust, L.iron, L.machine], up: [L.machine, L.iron, L.rust], trim: L.iron, floor: [L.tread, L.tread, L.iron], ceil: L.machine, lamps: [7, 1, 6], power: 1.1, fog: 0.65 },
 };
 const NEAREST = [[/meat|flesh|gut|organ|womb|muscle|skin/, "flesh"], [/fire|furnace|forge|oven|heat|slag|smelt/, "furnace"], [/acid|bile|chem|sump|toxic|vat/, "acid"],
   [/bone|ossuary|skull|teeth|crypt/, "bone"], [/cold|ice|freez|frost|steril|lab/, "cold"], [/drain|grind|centre|center|hopper/, "drain"]];
@@ -166,7 +166,7 @@ export function buildCity(map, { rich = 2 } = {}) {
           const pts = H > 1.2
             ? [[0.0, 0, T.low[0]], [0.0, H - 0.34, L.rust], [0.07, H - 0.28, trim], [0.07, H - 0.05, trim], [0.03, H + 0.012, trim], [-0.16, H + 0.012, trim]]
             : [[0.0, 0, T.low[0]], [0.0, H - 0.16, trim], [0.045, H - 0.13, trim], [0.045, H - 0.03, trim], [0.02, H + 0.012, trim], [-0.14, H + 0.012, trim]];
-          M.profile(pts, 0, TILE, { cols: 2, uoff: tx * TILE * 1 + ty * TILE, hard: 0.5 });
+          M.profile(pts, 0, TILE, { cols: 2, uoff: tx * TILE * 1 + ty * TILE, hard: 0.6, roof: false });
           if (H > 1.2 && r() < 0.5) for (let k = 0; k < 4; k++) M.box(0.35 + k * 0.45, H * 0.5, 0.03, 0.05, H * 0.8, 0.08, L.rust);
         } else M.profile([[0, 0, L.iron], [0, H, L.iron]], 0, TILE, {});
       }
@@ -653,8 +653,8 @@ export function buildCity(map, { rich = 2 } = {}) {
       const a = (k / n) * 6.283;
       M.lathe([[0.1, 0, L.rust], [0.1, 0.05, L.iron], [0.06, 0.09, L.iron], [0, 0.09, L.iron]], { sides: 6, cx: x + Math.cos(a) * (R + 0.72), cy: gy + 0.12, cz: z + Math.sin(a) * (R + 0.72) });
     }
-    lamps.push({ x, y: gy - 1.2, z, c: 1, p: 34, pit: true });
-    lamps.push({ x, y: gy + 7.5, z, c: 7, p: 9 });
+    lamps.push({ x, y: gy - 1.2, z, c: 1, p: 21, pit: true });
+    for (let k = 0; k < 4; k++) lamps.push({ x: x + Math.cos(k * 1.571 + 0.785) * R, y: gy + 6.5, z: z + Math.sin(k * 1.571 + 0.785) * R, c: k % 2 ? 6 : 4, p: 5 });
     emitters.push({ kind: "pit", x, y: gy - 1.5, z, R });
   }
 
