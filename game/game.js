@@ -1,14 +1,13 @@
 // The game server of AI Meat Grinder. It keeps the world at 20 ticks a second, gives the brains their
 // turns, and tells everyone watching what happened. The rules are in world.js, the brains' box in
-// brain/vm.js, and the messages in specs/DESIGN.md. It runs sealed: it knows only what its calls tell
+// brain/vm.js (used through minds.js), and the messages in specs/DESIGN.md. It runs sealed: it knows only what its calls tell
 // it, and every message from outside is hostile until it has been checked.
 //
 // A player is known here by `who`, which holds the secret name of a guest's browser. It must never be
 // sent to anyone: everyone else is told only an owner's shown name.
 
-import { compile } from "./brain/vm.js";
 import { STRAY } from "./brain/stray.js";
-import { mind, STEPS, think } from "./minds.js";
+import { BRAIN_BYTES, mind, program, STEPS, think } from "./minds.js";
 import { strayName } from "./names.js";
 import { BODIES, ENERGY, RATE } from "./tables.js";
 import { createWorld, operate, publish, remove, snapshot, spawn, step, view, words } from "./world.js";
@@ -25,7 +24,7 @@ const EVENTS_EACH = 50; // events in one message, so that none is ever longer th
 const MAX_OWNERS = 2000; // the most owners whose records are kept
 const WALL = 20;
 const ORDER = { most: 120, everyMs: 3000, kept: 5 };
-const LIMITS = { name: 24, code: MAX_CODE, memory: MAX_MEMORY, steps: STEPS, buy: ENERGY.buyMost, order: ORDER.most, orderSeconds: ORDER.everyMs / 1000, creatures: CROWD, bodies: Object.keys(BODIES) };
+const LIMITS = { name: 24, code: MAX_CODE, memory: MAX_MEMORY, steps: STEPS, brain: BRAIN_BYTES, buy: ENERGY.buyMost, order: ORDER.most, orderSeconds: ORDER.everyMs / 1000, creatures: CROWD, bodies: Object.keys(BODIES) };
 
 /**
  * What earns a signed record, once for each owner.
@@ -75,7 +74,7 @@ function fresh() {
     clock: 0, // when the last tick was due
     emptySince: 0,
     life: seed.toString(36), // names this run of the server, to tell one life from another on the wall
-    program: compile(STRAY),
+    stray: program(STRAY),
   };
 }
 let state = /** @type {ReturnType<typeof fresh>} */ (/** @type {unknown} */ (null));
@@ -141,11 +140,11 @@ function keepTime(game) {
   game.timer(TICK_MS);
 }
 
-/** Drop a fighter in. @param {Game} game @param {string} who @param {string} ownerName @param {string} name @param {string} body @param {any} program */
-function dropIn(game, who, ownerName, name, body, program) {
+/** Drop a fighter in. @param {Game} game @param {string} who @param {string} ownerName @param {string} name @param {string} body @param {any} made */
+function dropIn(game, who, ownerName, name, body, made) {
   const { world } = state;
   const creature = spawn(world, { name, owner: ownerName, body, stray: false });
-  const mine = mind(world, creature, program, {});
+  const mine = mind(world, creature, made, {});
   state.minds.set(creature.id, mine);
   state.fighters.set(who, { who, id: creature.id, mind: mine, orderAt: 0, errorTold: false });
   for (const seat of seatsOf(who)) tellMine(game, seat.player, /** @type {Fighter} */ (state.fighters.get(who)), []);
@@ -167,7 +166,7 @@ function stockStrays() {
     for (const c of creatures.values()) if (c.stray) many[c.body]++;
     const body = Object.keys(many).reduce((a, b) => (many[b] < many[a] ? b : a));
     const creature = spawn(world, { name: strayName(world.rand), owner: "", body, stray: true });
-    minds.set(creature.id, mind(world, creature, state.program, {}));
+    minds.set(creature.id, mind(world, creature, state.stray, {}));
   } else if (creatures.size > CRUSH && fighters.size < creatures.size) {
     const strays = [...creatures.values()].filter((c) => c.stray && !c.air);
     if (strays.length) remove(world, strays.reduce((a, b) => (b.kills < a.kills ? b : a)));
@@ -253,7 +252,7 @@ function programFrom(game, player, code) {
   state.coded.set(player.who, now);
   if (state.coded.size > 1000) state.coded = new Map([...state.coded].filter(([, at]) => now - at < 2000));
   try {
-    return compile(code);
+    return program(code);
   } catch (error) {
     refuse(game, player, words(/** @type {any} */ (error)?.message ?? "The code does not compile.", 300), Number(/** @type {any} */ (error)?.line) || undefined);
     return null;
@@ -268,10 +267,10 @@ function enter(game, player, asked) {
   const name = words(asked.name, LIMITS.name);
   if (!name) return refuse(game, player, `Give the creature a name of 1 to ${LIMITS.name} characters.`);
   if (typeof asked.body !== "string" || !Object.hasOwn(BODIES, asked.body)) return refuse(game, player, `The body must be one of ${LIMITS.bodies.join(", ")}.`);
-  const program = programFrom(game, player, asked.code);
-  if (!program) return;
+  const made = programFrom(game, player, asked.code);
+  if (!made) return;
   const ownerName = words(player.name, LIMITS.name) || "Guest";
-  dropIn(game, player.who, ownerName, name, asked.body, program);
+  dropIn(game, player.who, ownerName, name, asked.body, made);
   const owner = ownerOf(game, player.who);
   owner.name = ownerName;
   owner.alive = { name, body: asked.body };
@@ -287,8 +286,8 @@ function swap(game, player, asked) {
   const creature = fighter && world.creatures.get(fighter.id);
   if (!fighter || !creature) return refuse(game, player, "You have no living creature. Send one in with enter.");
   if (world.tick < creature.frozen) return refuse(game, player, "It is still in surgery.");
-  const program = programFrom(game, player, asked.code);
-  if (!program) return;
+  const made = programFrom(game, player, asked.code);
+  if (!made) return;
   let memory = {};
   try {
     memory = fighter.mind.brain.memory() ?? {};
@@ -297,7 +296,7 @@ function swap(game, player, asked) {
     // A memory that cannot be read is lost with the old brain.
   }
   const { orders } = fighter.mind;
-  fighter.mind = mind(world, creature, program, memory);
+  fighter.mind = mind(world, creature, made, memory);
   fighter.mind.orders = orders;
   fighter.errorTold = false;
   minds.set(creature.id, fighter.mind);
@@ -342,7 +341,7 @@ export default {
       if (!owner.alive) continue;
       const code = game.load("c:" + who);
       try {
-        dropIn(game, who, owner.name, owner.alive.name, owner.alive.body, compile(code));
+        dropIn(game, who, owner.name, owner.alive.name, owner.alive.body, program(code));
       } catch {
         // Code that no longer compiles is left out; its owner can send it again.
         delete owner.alive;

@@ -201,6 +201,24 @@ function chooseItem(me, world, armed) {
   return best;
 }
 
+// A shell on its way to where this creature stands, or null.
+function shell(me, world) {
+  for (const heard of world.noise) {
+    if (heard.kind === "mortar" && heard.by !== me.id && world.tick - heard.tick < 24 && dist(heard.tx, heard.ty, me.x, me.y) < 4.5) return heard;
+  }
+  return null;
+}
+
+// How many others are busy striking near a creature: the more there are, the braver this one is.
+function pack(me, world, target) {
+  let many = 0;
+  for (const c of world.creatures) {
+    if (c.state < 2 || c.state > 4 || c.id === me.id || c.id === target.id) continue;
+    if (dist(c.x, c.y, target.x, target.y) < 6) many++;
+  }
+  return many;
+}
+
 // The nearest machine to a place, to shove someone into.
 function nearestJaw(memory, x, y) {
   let best = { x: DRAIN, y: DRAIN };
@@ -395,13 +413,22 @@ function turn(me, world, memory) {
     return travel(me, world, memory, DRAIN + Math.cos(angle) * 34, DRAIN + Math.sin(angle) * 34);
   }
 
+  // Step out from under a shell before anything else.
+  const falling = shell(me, world);
+  if (falling) {
+    const x = me.x - falling.tx;
+    const y = me.y - falling.ty;
+    return steer(me, world, memory, x + 0.1 * memory.side, y);
+  }
+
   // Choose fights: with the weaker, with the busy, with whoever bit first. Leave the rest alone.
   // A fight that goes nowhere, or one just won, is followed by a while of minding its own business.
   if (seen) memory.lostTick = tick;
   if (me.hp < memory.wasHp - 2 && away < 9) memory.angry = tick + 24;
   memory.wasHp = me.hp;
   const angry = tick < memory.angry;
-  const edge = power(me) / power(target);
+  let edge = power(me) / power(target);
+  if (target.body === "brute" || target.kills > 2) edge += 0.35 * Math.min(3, pack(me, world, target)); // gang up on the big ones
   const easy = target.state === 5 || target.state === 9 || target.state === 6;
   if (tick > memory.chaseTick + 100) {
     memory.chaseTick = tick;

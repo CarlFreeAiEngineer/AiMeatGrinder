@@ -1,10 +1,11 @@
 // Gives each creature's brain its turns. The brains themselves run in the sealed box of brain/vm.js.
 
-import { Brain, share } from "./brain/vm.js";
+import { Brain, compile, share } from "./brain/vm.js";
 import { ENERGY } from "./tables.js";
-import { calls, self, view, words } from "./world.js";
+import { CALLS, calls, self, view, words } from "./world.js";
 
 export const STEPS = 4000; // the allowance for one turn
+export const BRAIN_BYTES = 384 * 1024; // what one brain may hold; fifty that fill it really take 35 MB, and a host may give the whole game 64
 const LOG_LINES = 20; // the most lines kept for an owner between two messages
 
 /**
@@ -16,8 +17,11 @@ const LOG_LINES = 20; // the most lines kept for an owner between two messages
  * }} Mind `used` is the steps the last turn took, and `late` how many turns were missed by running long
  */
 
-/** Put a brain in a creature. @param {World} world @param {Creature} creature @param {any} program @param {unknown} memory @returns {Mind} */
-export function mind(world, creature, program, memory) {
+/** Turn a brain's code into a program; a call that does not exist is refused here, with its line. @param {string} code */
+export const program = (code) => compile(code, { calls: [...CALLS, "buy", "log"] });
+
+/** Put a brain in a creature. @param {World} world @param {Creature} creature @param {import("./brain/vm.js").Program} code @param {unknown} memory @returns {Mind} */
+export function mind(world, creature, code, memory) {
   /** @type {Mind} */
   const mine = { creature, brain: null, orders: [], error: null, log: [], used: 0, bought: 0, late: 0, paused: false, spare: 0 };
   const able = {
@@ -40,9 +44,12 @@ export function mind(world, creature, program, memory) {
       },
     },
   };
-  mine.brain = new Brain(program, { calls: able, memory: memory ?? {}, seed: creature.id * 31 + world.tick });
+  mine.brain = new Brain(code, { calls: able, memory: memory ?? {}, seed: creature.id * 31 + world.tick, limit: BRAIN_BYTES });
   return mine;
 }
+
+/** The map changes only when a trap does, so it is made ready for the brains once and used again. @type {{ of: unknown, shared: any }} */
+let map = { of: null, shared: null };
 
 /**
  * Give every brain its turn on the same picture of the world. Who goes first changes every time.
@@ -50,7 +57,8 @@ export function mind(world, creature, program, memory) {
  */
 export function think(world, minds) {
   if (!minds.length) return;
-  const picture = share(view(world));
+  if (map.of !== world.map) map = { of: world.map, shared: share(world.map) };
+  const picture = share({ ...view(world), map: map.shared });
   const first = (world.tick * 7) % minds.length;
   for (let k = 0; k < minds.length; k++) {
     const mine = minds[(first + k) % minds.length];
@@ -72,6 +80,8 @@ export function think(world, minds) {
     if (result.error) {
       mine.error = { why: String(result.error.message ?? result.error), line: Number(result.error.line) || 0 };
       creature.twitch = true;
+      // A fault of the machine and not of the brain: say so where the host can see it.
+      if (mine.brain.bug) console.error("The brain machine failed:", mine.brain.bug);
     }
   }
 }

@@ -3,7 +3,7 @@
 import { connected, DRAIN, makeDistrict, SIZE } from "../game/map.js";
 import { wayFinder } from "../game/route.js";
 import { BODIES, HAZARD } from "../game/tables.js";
-import { calls, createWorld, publish, snapshot, spawn, step, view } from "../game/world.js";
+import { CALLS, calls, createWorld, publish, snapshot, spawn, step, view } from "../game/world.js";
 import { tables } from "./tables.js";
 
 /** @param {unknown} ok @param {string} [what] */
@@ -162,6 +162,7 @@ Deno.test("nothing a brain can send breaks the world", () => {
   const c = stand(world, "wretch", world.map.chutes[0].x, world.map.chutes[0].y);
   const able = calls(world, c);
   const junk = [undefined, null, NaN, Infinity, -Infinity, 1e308, -1, "main", "x".repeat(5000), "\u202e\u0000<b>", {}, [], [[]], [null, { x: NaN }], { x: {} }, true, () => 1];
+  assert(Object.keys(able).join() === CALLS.join(), "CALLS names them all");
   for (const [name, { cost, fn }] of Object.entries(able)) {
     assert(cost > 0, name + " costs something");
     for (const a of junk) for (const b of junk) fn([a, b, a]);

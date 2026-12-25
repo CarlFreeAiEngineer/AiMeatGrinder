@@ -1162,3 +1162,6 @@ export function calls(world, c) {
     rand: { cost: 2, fn: () => rand() },
   };
 }
+
+/** The names of all those calls. */
+export const CALLS = ["move", "face", "attack", "use", "drop", "think", "mark", "path", "route", "sees", "rand"];

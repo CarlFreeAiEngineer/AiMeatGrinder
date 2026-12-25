@@ -127,6 +127,9 @@ Deno.test("a fighter goes in, is refused twice, takes orders, is swapped, and ou
   server.message(h.game, ada, { t: "swap", code: "function turn(me) {\n  me.\n}" });
   assert(h.last(ada, "refused").line >= 2, "bad code is refused with its line");
   h.run(2500);
+  server.message(h.game, ada, { t: "swap", code: "function turn(me) {\n\n  moove(1, 0);\n}" });
+  assert(h.last(ada, "refused").line === 3, "a call that does not exist is refused with its line");
+  h.run(2500);
   server.message(h.game, ada, { t: "swap", code: QUIET.replace("turn \"", "kept \"") });
   h.run(4000);
   const kept = (h.got.get(ada.conn) ?? []).filter((m) => m.t === "mine").flatMap((m) => m.log).filter((/** @type {string} */ line) => line.startsWith("kept"));

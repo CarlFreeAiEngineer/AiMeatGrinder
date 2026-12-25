@@ -2,9 +2,8 @@
 //
 //   deno run -A tests/measure.js [minutes] [seed]
 
-import { compile } from "../game/brain/vm.js";
 import { STRAY } from "../game/brain/stray.js";
-import { mind, think } from "../game/minds.js";
+import { mind, program, think } from "../game/minds.js";
 import { BODIES, RATE } from "../game/tables.js";
 import { createWorld, publish, snapshot, spawn, step, STATE } from "../game/world.js";
 
@@ -14,14 +13,14 @@ const CREATURES = 50;
 const MACHINES = ["grinder", "crusher", "saw", "fire", "acid", "door", "trapdoor", "spikes", "fall"];
 
 const world = createWorld(seed);
-const program = compile(STRAY);
+const stray = program(STRAY);
 const bodies = Object.keys(BODIES);
 /** @type {Map<number, import("../game/minds.js").Mind>} */
 const minds = new Map();
 let next = 0;
 const add = () => {
   const creature = spawn(world, { name: "Stray " + ++next, owner: "", body: bodies[next % bodies.length], stray: true });
-  minds.set(creature.id, mind(world, creature, program, {}));
+  minds.set(creature.id, mind(world, creature, stray, {}));
 };
 
 /** @returns {Record<string, number>} */
@@ -44,6 +43,7 @@ for (let tick = 0; tick < minutes * 60 * RATE; tick++) {
   if (world.tick % 2 === 0) {
     publish(world);
     const list = world.events.splice(0);
+    if (tick < 15 * RATE) lastHit = tick; // the first have only just dropped in
     if (list.some((event) => event.e === "hit" && event.by)) (longestQuiet = Math.max(longestQuiet, tick - lastHit)), (lastHit = tick);
     bytes += JSON.stringify(snapshot(world)).length + (list.length ? JSON.stringify(list).length : 0);
     think(world, [...minds.values()]);
