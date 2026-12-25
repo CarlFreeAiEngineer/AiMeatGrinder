@@ -96,6 +96,7 @@ export class Glass {
     for (const c of l) {
       v.set(c.pos.x, 5, c.pos.z).project(camera); if (Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue;
       const x = (v.x * 0.5 + 0.5) * innerWidth, y = (0.5 - v.y * 0.5) * innerHeight, w = c.info.name.length * 6.6 + (c.info.kills ? 22 : 0), h = 15, ly = y + 9 + 5 / this.w.mapZoom;
+      if (!small && ((x < 300 && y < 230) || (x > innerWidth - 220 && y < 270))) continue;
       if (taken.some((t) => Math.abs(t[0] - x) < (t[2] + w) / 2 + 4 && Math.abs(t[1] - ly) < h) || (small && n >= 14 && this.w.mapZoom > 0.6)) continue;
       taken.push([x, ly, w]);
       const e = (this.labels[n] ??= box.appendChild(Object.assign(el("div"), { innerHTML: "<span></span><b></b>" })));

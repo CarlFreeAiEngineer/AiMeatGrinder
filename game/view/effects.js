@@ -35,7 +35,7 @@ const PFS = /* glsl */ `
 in vec2 v; in vec4 vC; flat in int vK; in float vT, vS; out vec4 o; uniform sampler2D uNoise; uniform float uTime;
 void main() {
   float r = length(v), a = 0., add = 0.; vec3 c = vC.rgb;
-  if (vK == 0 || vK == 10) { a = smoothstep(1., .55, length(v * vec2(1., .8))); c *= 1. + 2.2 * smoothstep(.5, .0, length(v - vec2(.25, .3))); }
+  if (vK == 0 || vK == 10) { a = smoothstep(1., .55, length(v * vec2(1., .8))); c *= .7 + 1.2 * smoothstep(.4, .0, length(v - vec2(.25, .3))); }
   else if (vK == 1) { float n = texture(uNoise, v * .23 + vS).g * .6 + texture(uNoise, v * .5 + vS * 3.).b * .5; a = smoothstep(.2, .75, n * (1.25 - r)) * smoothstep(1., .55, r) * (1. - vT); }
   else if (vK == 2 || vK == 9) { a = smoothstep(1., 0., abs(v.x)) * smoothstep(1., .6, abs(v.y)); a *= vK == 2 ? 1. - vT * vT : 1.; add = 1.; }
   else if (vK == 3) { float n = texture(uNoise, v * .16 + vS * 5. + vT * .06).r * .7 + texture(uNoise, v * .37 + vS * 9. - vT * .1).g * .45; a = smoothstep(.25, .95, n * (1.35 - r * 1.25)) * smoothstep(1., .7, r) * smoothstep(0., .18, vT) * (1. - vT) ; if (r > 1.) a = 0.; }

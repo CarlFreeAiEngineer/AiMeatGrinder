@@ -56,8 +56,8 @@ export class Sounds {
     const squeeze = c.createDynamicsCompressor(); squeeze.threshold.value = -16, (squeeze.ratio.value = 5);
     this.out.connect(squeeze).connect(c.destination), (this.S = bank(c));
     // A big iron room
-    const len = 2.4 * RATE, ir = c.createBuffer(2, len, RATE);
-    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch), l = low(0.22); for (let i = 0; i < len; i++) d[i] = l(white()) * Math.exp(-i / RATE / 0.55) * (i < 500 ? i / 500 : 1); }
+    const len = Math.floor(2.4 * c.sampleRate), ir = c.createBuffer(2, len, c.sampleRate);
+    for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch), l = low(0.22); for (let i = 0; i < len; i++) d[i] = l(white()) * Math.exp(-i / c.sampleRate / 0.55) * (i < 500 ? i / 500 : 1); }
     const room = c.createConvolver(); room.buffer = ir; this.room = c.createGain(), (this.room.gain.value = 0.55), this.room.connect(room).connect(this.out);
     // The machine never stops: a roar, and a slow heavy beat
     const beat = 60 / 74, bars = 8, secs = beat * bars, l1 = low(0.012), l2 = low(0.05), l3 = band(110, 9); const seed = Array.from({ length: bars * 4 }, () => rnd());
@@ -82,6 +82,6 @@ export class Sounds {
     pan.panningModel = "equalpower", (pan.distanceModel = "inverse"), (pan.refDistance = 4 * this.wide), (pan.rolloffFactor = 1.1), pan.positionX ? ((pan.positionX.value = p.x), (pan.positionY.value = p.y), (pan.positionZ.value = p.z)) : pan.setPosition(p.x, p.y, p.z);
     s.connect(g).connect(pan), pan.connect(this.out), pan.connect(this.room), s.start(), this.playing++, (s.onended = () => { this.playing--, pan.disconnect(); });
   }
-  cry(c, gain) { this.at("cry_" + c.body, c.pos, { gain: gain * 0.8, rate: 0.9 + ((c.id * 0.137) % 0.25) }); }
+  cry(c, gain) { this.at("cry_" + c.body, c.pos, { gain: gain * 0.45, rate: 0.9 + ((c.id * 0.137) % 0.25) }); }
   step(body, p, speed) { this.at("step", p, { gain: body === "brute" ? 1.3 : 0.2 + speed * 0.02, rate: body === "brute" ? 0.55 : body === "crawler" ? 1.7 : 1.15 }); }
 }

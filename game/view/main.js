@@ -171,6 +171,7 @@ const same = (map) => { let n = 0; for (let i = 0; i < map.tiles.length; i++) if
 function take(m) { if (m.t === "s") cast.snap(m, performance.now() / 1000); else if (m.t === "e") cast.events(m.list); }
 
 globalThis.grinder = {
+  sounds,
   get ready() { return ready; }, get place() { return place; }, get cast() { return cast; }, get fx() { return fx; }, get watch() { return watch; }, U, post, scene, camera, renderer, climb,
   fix(e, a, f = 58) { this.pose = (cam) => { cam.position.set(...e), cam.lookAt(...a), (cam.fov = f), (cam.near = 0.07), (cam.far = 200), (watch.above = false), cam.updateProjectionMatrix(), cam.updateMatrixWorld(); }; }, free() { this.pose = null; },
   stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, tier, rung, px: [post.w, post.h], shown: cast?.near.length, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, programs: renderer.info.programs.length }),

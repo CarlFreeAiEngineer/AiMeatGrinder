@@ -12,7 +12,7 @@ export class Watch {
   constructor(camera, place, cast, canvas) {
     Object.assign(this, { camera, place, cast });
     this.mode = "direct", this.who = null, this.pos = new V(), this.quat = new THREE.Quaternion(), this.fov = 58;
-    this.from = null, this.orbit = { yaw: 0, pitch: 0, zoom: 1, idle: 99 }, this.mapAt = new V(place.map.w, 0, place.map.h), this.mapYaw = 0, this.mapTilt = 1.02, this.mapZoom = 1;
+    this.from = null, this.orbit = { yaw: 0, pitch: 0, zoom: 1, idle: 99 }, this.mapAt = new V(place.map.w, 0, place.map.h), this.mapYaw = 0, this.mapTilt = innerWidth < innerHeight ? 1.32 : 1.02, this.mapZoom = 1;
     this.eye = new V(), this.aim = new V(), this.smoothYaw = 0, this.shot = null, this.boom = 1, this.on = {};
     this.input(canvas);
   }
@@ -105,6 +105,7 @@ export class Watch {
   poor(c) {
     v2.copy(c.pos).setY(c.pos.y + c.r.height);
     if (v2.distanceTo(this.camera.position) < 1 + c.r.height * 0.8 || this.place.reach(v2, this.camera.position, 0.05) < 0.93 || this.inWay(v2, this.camera.position, c, this.cast.all.get(c.foe))) return true;
+    for (const l of [this.cast.all.values(), this.cast.dead]) for (const o of l) if (o !== c && o.pos.distanceToSquared(this.camera.position) < (o.body === "brute" ? 5 : 2)) return true;
     v2.project(this.camera); return v2.z > 1 || Math.abs(v2.x) > 0.8 || Math.abs(v2.y) > 0.85;
   }
 
