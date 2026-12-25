@@ -30,7 +30,7 @@ export class Post {
           vec3 q = uEye + r * len * b;
           vec4 l = texture(uLight, (q - uBoxAt) * uBoxPer);
           float n = texture(uNoise, q.xz * .045 + vec2(uTime * .012, q.y * .06 - uTime * .018)).r * texture(uNoise, q.zx * .021 + vec2(-uTime * .009, q.y * .11)).g * 4.;
-          float den = l.a * uThick * (.25 + n);
+          float den = l.a * uThick * (.25 + n) * smoothstep(.0, 7., len * b);
           vec3 lc = l.rgb;
           for (int k = 0; k < LAMPS; k++) { vec3 e = uLP[k].xyz - q; float d2 = dot(e, e), w = max(0., 1. - d2 / (uLP[k].w * uLP[k].w)); lc += uLC[k] * w * w / (1. + d2) * .6; }
           float t = exp(-den * dt);
@@ -41,7 +41,7 @@ export class Post {
     this.down = pass(`precision highp float; in vec2 v; out vec4 o; uniform sampler2D t; uniform vec2 px; uniform float first;
       vec3 s(vec2 p){ vec3 c = texture(t, v + p * px).rgb; return first > .5 ? min(c, vec3(30.)) : c; }
       void main(){ vec3 a = s(vec2(0.)) * 4.; a += s(vec2(-1.)) + s(vec2(1.)) + s(vec2(1., -1.)) + s(vec2(-1., 1.)); a /= 8.;
-        if (first > .5) { float l = max(a.r, max(a.g, a.b)); a *= smoothstep(.55, 2.2, l) * .9 + .1; }
+        if (first > .5) { float l = max(a.r, max(a.g, a.b)); a *= smoothstep(.6, 2.6, l) * .97 + .03; }
         o = vec4(a, 1.); }`, { t: { value: null }, px: { value: new THREE.Vector2() }, first: { value: 0 } });
     this.up = pass(`precision highp float; in vec2 v; out vec4 o; uniform sampler2D t, u; uniform vec2 px; uniform float k;
       void main(){ vec3 a = vec3(0.); for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) a += texture(t, v + vec2(x, y) * px).rgb * float((2 - abs(x)) * (2 - abs(y)));
@@ -62,7 +62,7 @@ export class Post {
         if (uSharp > 0.) { vec3 n = texture(t, w + vec2(px.x, 0.)).rgb + texture(t, w - vec2(px.x, 0.)).rgb + texture(t, w + vec2(0., px.y)).rgb + texture(t, w - vec2(0., px.y)).rgb; vec3 s = c + (c - n * .25) * uSharp; c = clamp(s, min(c, n * .25) * .6, max(c, n * .25) * 1.5); }
         if (uFog > .5) { vec4 a = texture(f, w); a = a * .4 + .15 * (texture(f, w + fpx * vec2(1.2, .5)) + texture(f, w + fpx * vec2(-.5, 1.2)) + texture(f, w + fpx * vec2(-1.2, -.5)) + texture(f, w + fpx * vec2(.5, -1.2))); c = c * a.a + a.rgb; }
         c += texture(b, w).rgb * .055;
-        c *= uExp * (1. - r2 * .95);
+        c *= uExp * (1. - r2 * .95); c = max(c - .004, 0.); 
         c = film(c);
         float l = dot(c, vec3(.3, .6, .1));
         c = mix(c, c * vec3(1.03, 1., .95), uWarm);

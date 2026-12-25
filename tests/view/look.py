@@ -41,7 +41,12 @@ def main() -> None:
         b = pw.chromium.launch(channel="chromium", headless=True, args=["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required", "--mute-audio"])
         c = b.new_context(viewport={"width": 390, "height": 844} if a.phone else {"width": w, "height": h}, device_scale_factor=2 if a.phone else 1, is_mobile=a.phone, has_touch=a.phone)
         page = c.new_page()
-        page.on("console", lambda m: print("console", m.type, m.text[:1500]) if m.type in ("error", "warning") else print("log", m.text[:600]) if m.type == "log" else None)
+        said: dict[str, int] = {}
+
+        def heard(m):
+            said[m.text] = said.get(m.text, 0) + 1
+            if m.type in ("error", "warning", "log") and said[m.text] == 1: print(m.type, m.text[:1500])
+        page.on("console", heard)
         page.on("pageerror", lambda e: print("PAGE ERROR", str(e)[:1500], (e.stack or "")[:600]))
         t = time.time()
         page.goto(url)

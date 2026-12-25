@@ -19,7 +19,7 @@ void main() {
   float s = mix(aLook.x, aLook.y, k == 4 || k == 3 || k == 1 ? sqrt(t) : t);
   vec4 c = viewMatrix * vec4(p, 1.); vec2 q = position.xy; v = q; vT = t; vS = aLook.w; vK = k;
   if (k == 0 || k == 2 || k == 9 || k == 10 || k == 8) {
-    vec3 d = k == 8 ? aVel.xyz : vel * (k == 0 ? .028 : k == 9 ? .03 : .022); vec4 b = viewMatrix * vec4(p + d, 1.);
+    vec3 d = k == 8 ? aVel.xyz : vel * (k == 0 ? .013 : k == 9 ? .03 : .022); vec4 b = viewMatrix * vec4(p + d, 1.);
     if (k != 8) b = viewMatrix * vec4(p - d, 1.);
     vec2 a2 = c.xy / max(-c.z, .05), b2 = b.xy / max(-b.z, .05), dir = b2 - a2; float l = length(dir); dir = l > 1e-5 ? dir / l : vec2(1., 0.);
     vec4 o = mix(c, b, q.y * .5 + .5); vec2 n = vec2(-dir.y, dir.x);
@@ -27,7 +27,7 @@ void main() {
   } else { float a = aLook.w * 6.283 + (k == 3 ? t * (aLook.w - .5) * 2. : 0.); if (k == 4) a *= .15; mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a)); c.xy += m * q * s; }
   gl_Position = projectionMatrix * c;
   vC = aCol;
-  if (k == 0 || k == 1 || k == 3 || k == 10) vC.rgb *= textureLod(uLight, (p - uBoxAt) * uBoxPer, 0.).rgb * (k == 3 ? .55 : 1.1) + .015;
+  if (k == 0 || k == 1 || k == 3 || k == 10) vC.rgb *= textureLod(uLight, (p - uBoxAt) * uBoxPer, 0.).rgb * (k == 3 ? .55 : .62) + .01;
   if (k == 3) vC.a *= smoothstep(.3, 1.6, -c.z);
   vC.rgb *= uGain;
 }`;
@@ -98,9 +98,9 @@ export class Effects {
         void main(){ if (vAge < 0. || vAge > 90.) discard; float r = length(v * vec2(1., 1.2) - vec2(0., .25)); float n = texture(uNoise, v * .3 + vS).g * .6 + texture(uNoise, v * .75 + vS * 3.).b * .5;
           float m = smoothstep(.62, .2, r + (n - .5) * 1.1) + smoothstep(.68, .8, texture(uNoise, v * .9 + vS * 5.).b) * smoothstep(1., .5, length(v));
           float d = texture(uNoise, vec2(v.x * .9 + vS, vS)).b, run = min(1., vAge * .35); float len = .25 - smoothstep(.5, .85, d) * 1.2 * run; m += step(.52, d) * smoothstep(.0, .06, .3 - v.y) * smoothstep(len - .04, len + .04, v.y) * smoothstep(.5, .75, d) * step(abs(v.x), .6);
-          float a = smoothstep(.3, .5, m) * smoothstep(90., 70., vAge); if (a < .02) discard;
+          m *= .55 + .9 * texture(uNoise, v * .5 + vS * 2.).r; float a = smoothstep(.34, .56, m) * smoothstep(90., 70., vAge); if (a < .02) discard;
           float e = .02; vec3 V = normalize(cameraPosition - vP), N = normalize(vN + vec3(dFdx(m) , dFdy(m), 0.) * .3);
-          float fresh = exp(-vAge * .03); vec3 c = lit(vP, normalize(vN), N, V, mix(vec3(.07, .012, .008), vec3(.2, .004, .006), fresh), mix(.5, .16, fresh), 0., .9, 0., vec3(0.));
+          float fresh = exp(-vAge * .03); vec3 c = lit(vP, normalize(vN), N, V, mix(vec3(.045, .009, .006), vec3(.115, .003, .004), fresh), mix(.5, .16, fresh), 0., .9, 0., vec3(0.));
           o = vec4(c * uGain, a * .94); }` });
     solid.push(this.wallMat);
     this.walls = new THREE.Mesh(wg, this.wallMat), this.walls.frustumCulled = false, (this.walls.renderOrder = 2), scene.add(this.walls);
@@ -143,24 +143,24 @@ export class Effects {
   bleed(p, dir, power = 1) {
     const floor = this.place.floorAt(p.x, p.z), h = Math.max(0.05, p.y - floor), q = Math.min(3, power), n = Math.round(this.much * (5 + 13 * q));
     if (!this.far(p)) {
-      const red = [0.34, 0.006, 0.008];
+      const red = [0.26, 0.007, 0.007];
       for (let k = 0; k < n; k++) {
         const s = (1.5 + rnd() * 5.5) * (0.55 + q * 0.35), vx = dir.x * s + r2(1.5), vy = dir.y * s + rnd() * 2.6, vz = dir.z * s + r2(1.5);
         const fall = (vy + Math.sqrt(vy * vy + 2 * 14 * h)) / 14;
-        this.put(K.drop, p.x + r2(0.06), p.y + r2(0.06), p.z + r2(0.06), vx, vy, vz, Math.min(fall, 1.6), 0.012 + rnd() * 0.028, 0.012, red, { g: 14 });
+        this.put(K.drop, p.x + r2(0.06), p.y + r2(0.06), p.z + r2(0.06), vx, vy, vz, Math.min(fall, 1.6), 0.008 + rnd() * rnd() * 0.034, 0.008, red, { g: 14 });
         if (k % 3 === 0) { const x = p.x + vx * fall, z = p.z + vz * fall; if (!this.place.blocked(x, z)) this.splat(x, z, 0.08 + rnd() * 0.22, 0.5, 1, rnd() * 6, 1, fall); }
       }
       for (let k = 0; k < Math.ceil(this.much * (1 + q)); k++) this.put(K.mist, p.x, p.y, p.z, dir.x * 1.6 + r2(0.5), dir.y * 1.4 + 0.5 + r2(0.5), dir.z * 1.6 + r2(0.5), 0.35 + rnd() * 0.3, 0.08, 0.35 + 0.28 * q, [0.4, 0.012, 0.014], { a: 0.75, drag: 2.5 });
     }
     // Onto the wall behind
-    for (let k = 0; k < 1 + q; k++) {
+    for (let k = 0; k < 0.5 + q * 0.7; k++) {
       const a = Math.atan2(dir.z, dir.x) + r2(0.5), dx = Math.cos(a), dz = Math.sin(a), reach = 2.2 + q;
       for (let s = 0.2; s < reach; s += 0.15) {
         const x = p.x + dx * s, z = p.z + dz * s;
         if (!this.place.blocked(x, z)) continue;
         const bx = p.x + dx * (s - 0.15), bz = p.z + dz * (s - 0.15), alongX = Math.floor(bx / 2) !== Math.floor(x / 2), nx = alongX ? -Math.sign(dx) : 0, nz = alongX ? 0 : -Math.sign(dz);
         const wx = alongX ? Math.round(bx / 2) * 2 + nx * 0.1 : bx, wz = alongX ? bz : Math.round(bz / 2) * 2 + nz * 0.1;
-        this.wallSplat(wx, Math.max(floor + 0.3, p.y + r2(0.4)), wz, nx, nz, 0.35 + rnd() * 0.35 * q, s * 0.1);
+        this.wallSplat(wx, Math.max(floor + 0.3, p.y + r2(0.4)), wz, nx, nz, 0.25 + rnd() * 0.24 * q, s * 0.1);
         break;
       }
     }

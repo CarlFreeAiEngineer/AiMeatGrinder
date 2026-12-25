@@ -14,7 +14,7 @@ export const U = {
   uLC: { value: Array.from({ length: LIGHTS }, () => new THREE.Vector3()) },
   uPal: { value: GLOWS.map((g) => new THREE.Vector3(...g)) },
   uCut: { value: 1000 }, uShadowTex: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
-  uGain: { value: 1 }, uLook: { value: new THREE.Vector3() }, uPitTurn: { value: 0 },
+  uGain: { value: 1 }, uLook: { value: new THREE.Vector3() }, uPitTurn: { value: 0 }, uNear: { value: 1.5 },
 };
 
 export const LIGHT_GLSL = /* glsl */ `
@@ -73,7 +73,7 @@ vec3 lit(vec3 P, vec3 G, vec3 N, vec3 V, vec3 base, float rough, float metal, fl
   vec3 far = texture(uLight, boxed(P + G * .5 + R * 3.)).rgb;
   float fe = pow(1. - nv, 5.);
   vec3 ks = f0 + (max(vec3(1. - rough), f0) - f0) * fe;
-  c += env * (far * .8 + F * .25) * ks * ao * ao * 1.5;
+  c += env * (far * .8 + F * .2) * ks * ao * ao * 1.25;
   for (int k = 0; k < NL; k++) {
     vec3 d = uLP[k].xyz - P; float d2 = dot(d, d), r = uLP[k].w;
     float e = max(0., 1. - d2 / (r * r)); if (e <= 0.) continue;
@@ -98,7 +98,6 @@ void main() {
   m = m * instanceMatrix;
   #endif
   vec4 p = m * vec4(position, 1.);
-  p.y = min(p.y, uCut);
   vP = p.xyz; vN = mat3(m) * normal; vUv = uv; vAo = aMat.y; vGlow = aMat.z;
   vLayer = int(aMat.x * 255. + .5); vPal = int(aMat.w * 255. + .5);
   #ifdef TINT
@@ -116,7 +115,7 @@ uniform sampler2DArray uTexC, uTexN;
 uniform sampler2D uNoise, uBlood;
 uniform vec2 uMapPer;
 uniform vec3 uPal[8];
-uniform float uCut, uWet, uGain;
+uniform float uCut, uWet, uGain, uNear;
 out vec4 o;
 // By layer: base roughness, how metal, how much smoother where it is bright, wetness
 const vec4 S[15] = vec4[15](
@@ -127,7 +126,13 @@ void main() {
   vec3 V = normalize(cameraPosition - vP);
   vec3 G = normalize(vN);
   if (!gl_FrontFacing) G = -G;
-  vec2 uv = vUv * .25;
+  #ifdef CUTTOP
+  if (vP.y > uCut) discard;
+  #endif
+  // Whatever hangs right in front of the camera thins out
+  if (abs(G.y) < .8) { float dn = distance(cameraPosition, vP); if (dn < uNear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > dn / uNear * 1.8 - .8) discard; }
+  const float R[15] = float[15](.25, .25, .25, .25, .4, .5, .42, .25, .25, .25, .25, .5, .5, .5, .5);
+  vec2 uv = vUv * R[vLayer];
   #ifdef FINE
   // Lean the texture with the eye, so rivets and bricks stand out
   #endif
@@ -169,7 +174,7 @@ void main() {
     float edge = texture(uNoise, vP.xz * .55).g * .5 + texture(uNoise, vP.xz * 1.7).b * .3 + hgt * .55;
     bm = smoothstep(edge * .62, edge * .62 + .13, bl.r * 1.5) * step(.012, bl.r);
     float fresh = clamp(bl.g / max(bl.r, .02), 0., 1.), deep = smoothstep(.15, .8, bl.r);
-    vec3 bc = mix(vec3(.11, .012, .009), vec3(mix(.3, .13, deep), .004, .006), fresh);
+    vec3 bc = mix(vec3(.06, .009, .006), vec3(mix(.17, .075, deep), .003, .004), fresh);
     c = mix(c, bc, bm * mix(.82, .97, deep)); rough = mix(rough, mix(.5, .07, fresh * .8 + .2 * deep), bm); shine *= 1. - bm; n.xy *= 1. - .75 * bm * deep;
   }
   vec3 N = normalize(n.x * T + n.y * B + sqrt(max(.05, 1. - dot(n.xy, n.xy))) * G);
@@ -181,10 +186,6 @@ void main() {
     if (vLayer == 3) lv *= .75 + .25 * sin(uTime * 1.3 + vP.x + vP.z);
     col += (g * lv + g * g * lv * lv * 1.4) * 2.6 * mix(c * 2.5, vec3(1.), .65);
   }
-  #ifdef CUTTOP
-  if (vP.y > uCut - .03) { // seen from above, the cut through the walls
-    float e = .5 + .5 * mid; col = vec3(.012, .011, .013) * e; col += texture(uLight, boxed(vP - vec3(0., 1.2, 0.))).rgb * .035; }
-  #endif
   o = vec4(col * uGain, 1.);
 }`;
 

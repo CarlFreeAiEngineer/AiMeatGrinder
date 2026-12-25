@@ -18,11 +18,11 @@ export const GLOWS = [
 ];
 
 /** What each glow throws on the walls: paler than the lamp itself looks, so that colours survive. */
-export const THROWS = [[1, 0.66, 0.34], [1, 0.47, 0.17], [0.5, 0.95, 0.3], [1, 0.24, 0.17], [0.55, 0.82, 1], [1, 0.8, 0.55], [0.35, 0.85, 0.8], [1, 0.9, 0.76]];
+export const THROWS = [[1, 0.66, 0.34], [1, 0.47, 0.17], [0.5, 0.95, 0.3], [1, 0.4, 0.3], [0.55, 0.82, 1], [1, 0.8, 0.55], [0.35, 0.85, 0.8], [1, 0.9, 0.76]];
 
 const THEMES = {
   iron: { low: [L.iron, L.machine, L.rust], up: [L.machine, L.iron, L.iron], trim: L.rust, floor: [L.tread, L.iron, L.slab], ceil: L.machine, lamps: [0, 6, 0], power: 1, fog: 0.8 },
-  flesh: { low: [L.flesh, L.flesh, L.membrane], up: [L.flesh, L.membrane, L.flesh], trim: L.bone, floor: [L.membrane, L.mince, L.membrane], ceil: L.flesh, lamps: [5, 3, 5], power: 1.1, fog: 1.2, soft: 1 },
+  flesh: { low: [L.flesh, L.flesh, L.membrane], up: [L.flesh, L.membrane, L.flesh], trim: L.bone, floor: [L.membrane, L.mince, L.membrane], ceil: L.flesh, lamps: [5, 6, 5, 3], power: 1.15, fog: 0.8, soft: 1 },
   furnace: { low: [L.brick, L.brick, L.iron], up: [L.brick, L.brick, L.machine], trim: L.iron, floor: [L.slab, L.tread, L.slab], ceil: L.brick, lamps: [1, 0, 7], power: 1.25, fog: 1.1 },
   acid: { low: [L.copper, L.tile, L.copper], up: [L.copper, L.machine, L.copper], trim: L.iron, floor: [L.slab, L.tread, L.copper], ceil: L.machine, lamps: [7, 6, 2], power: 0.8, fog: 1.3 },
   bone: { low: [L.bone, L.bone, L.slab], up: [L.bone, L.slab, L.bone], trim: L.bone, floor: [L.slab, L.bone, L.slab], ceil: L.slab, lamps: [5, 5, 6], power: 1, fog: 0.8 },
@@ -257,6 +257,7 @@ export function buildCity(map, { rich = 2 } = {}) {
         if (tx % 2) M.box(x, yc - 0.3, z, 0.05, 0.6, 0.05, L.iron, { bevel: 0.01 });
       }
     }
+    if (grinder && Math.hypot(x - grinder.x, z - grinder.z) < grinder.R + 7) return;
     if (rich < 1 || tiles[i] === "C" || tiles[i] === "D" || tiles[i] === "L" || tiles[i] === "G") return;
     // Chains with hooks, and what hangs on them
     const chance = { iron: 0.07, flesh: 0.06, furnace: 0.06, acid: 0.05, bone: 0.05, cold: 0.13, drain: 0.1 }[name];

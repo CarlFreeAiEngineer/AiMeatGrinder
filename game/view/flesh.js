@@ -32,11 +32,12 @@ ${LIGHT_GLSL}
 in vec3 vP; in vec3 vN; in vec3 vB; in vec3 vBn; in float vAo; in vec2 vF; flat in int vPart; flat in int vKind;
 uniform sampler2DArray uTexC, uTexN; uniform sampler2D uNoise;
 uniform ivec3 uLay; uniform vec3 uTint, uTint2, uEye, uVent; uniform vec4 uHarm; // hurt, bloody, burnt, melting
-uniform float uSeed, uScale, uGlow, uOpen, uGain;
+uniform float uNear, uSeed, uScale, uGlow, uOpen, uGain;
 out vec4 o;
 ${SHOWN}
 void main() {
   if (gone()) discard;
+  { float dn = distance(cameraPosition, vP); if (dn < uNear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > dn / uNear * 2.4 - 1.4) discard; }
   vec3 V = normalize(cameraPosition - vP), G = normalize(vN);
   bool inside = !gl_FrontFacing; if (inside) G = -G;
   vec3 b = vB + uSeed * .37;
@@ -64,7 +65,7 @@ void main() {
   vec2 gx = dFdx(vB.xy + vB.z) * uScale, gy = dFdy(vB.xy + vB.z) * uScale;
   c = textureGrad(uTexC, vec3(uv, float(layer)), gx, gy).rgb; n = textureGrad(uTexN, vec3(uv, float(layer)), gx, gy).rgb;
   float hgt = n.b; n.xy = n.xy * 2. - 1.;
-  if (vKind == 1) { c = mix(vec3(.62, .52, .36), vec3(.2, .12, .06), clamp(1.25 - vAo * 1.3 + (fine - .5) * .7, 0., 1.)); n.xy *= .25; }
+  if (vKind == 1) { c = mix(vec3(.46, .38, .26), vec3(.13, .07, .035), clamp(1.35 - vAo * 1.25 + (fine - .5) * 1.5 + (big - .5) * .8, 0., 1.)); n.xy *= .45; }
   if (vKind == 2) n.xy *= .4;
   c *= tint;
   vec3 q1 = dFdx(vP), q2 = dFdy(vP); vec2 s1 = dFdx(uv), s2 = dFdy(uv);
@@ -78,13 +79,17 @@ void main() {
   c *= .62 + .7 * big;
   rough = clamp(rough + (.5 - hgt) * .3 + busy, .13, 1.);
   // Blood on it: more in the hollows, running down
-  float coat = smoothstep(.62, .85, uHarm.y * 1.1 + (1. - hgt) * .28 + mid * .35 + (1. - vAo) * .3 - .12);
-  c = mix(c, vec3(.13, .004, .005), coat * .88); rough = mix(rough, .14 + busy, coat * .8); metal *= 1. - coat;
+  float coat = smoothstep(.62, .9, uHarm.y * .85 + (1. - hgt) * .28 + mid * .35 + (1. - vAo) * .3 - .12);
+  c = mix(c, vec3(.075, .003, .004), coat * .85); rough = mix(rough, .14 + busy, coat * .8); metal *= 1. - coat;
   float burnt = smoothstep(.1, .5, uHarm.z * 1.4 - (1. - big) * .5);
   c = mix(c, vec3(.018, .014, .012) + c * .05, burnt); rough = mix(rough, .8, burnt); thr *= 1. - burnt;
   vec3 col = lit(vP, G, N, V, c, rough, metal, ao, .3, c * thr * 2.2);
   // A thin light round the edge, so that a shape never sinks into the dark
-  float rim = pow(1. - max(dot(N, V), 0.), 3.5); col += texture(uLight, boxed(vP + G * .6 + vec3(0., .5, 0.))).rgb * rim * (.09 + .2 * (1. - rough)) * ao;
+  vec3 near = texture(uLight, boxed(vP + G * .6 + vec3(0., .5, 0.))).rgb; float lu = dot(near, vec3(.3, .55, .15));
+  float rim = pow(1. - max(dot(N, V), 0.), 3.); col += mix(near, vec3(.75, 1., 1.15) * lu, .7) * rim * (.12 + .3 * (1. - rough)) * ao * smoothstep(-.5, .5, N.y);
+  // and a soft white light from beside the camera, so that its flesh keeps its own colour in a red room
+  vec3 kl = normalize(V + vec3(0., .9, 0.) + .7 * normalize(cross(V, vec3(0., 1., 0.)) + 1e-4)); float kd = max(dot(N, kl), 0.);
+  col += vec3(1., .96, .9) * (lu * .5 + .05) * ao * (c * kd * (1. - metal) + vec3(.05 + .3 * metal) * pow(max(dot(N, normalize(kl + V)), 0.), 2. / max(rough * rough, .02)) * .9);
   if (vKind == 3) { float pu = dot(normalize(vBn), normalize(vec3(1., .1, .5 * sign(vB.z)))); col = uEye * uGlow * (1.2 + 5. * smoothstep(.2, .95, pu)) + col * .25; }
   if (vKind == 6) col = uVent * (.5 + uGlow * 1.6) * (.7 + .3 * sin(uTime * 2.3 + vB.y * 9. + uSeed)) * (.35 + .9 * max(dot(N, V), 0.)) + col * .4;
   if (burnt > 0.) col += vec3(1., .22, .03) * smoothstep(.55, .75, fine) * burnt * max(0., uHarm.z - .55) * 5. * (.6 + .4 * sin(uTime * 5. + big * 20.));

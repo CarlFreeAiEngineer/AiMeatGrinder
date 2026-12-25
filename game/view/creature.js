@@ -111,7 +111,7 @@ export class Creature {
       part = left[Math.floor(hash(this.id, left.length, 3) * left.length)];
     }
     if (part === undefined || part === 0 || !((this.show >> part) & 1)) return -1;
-    this.show &= ~(1 << part), this.bloody = Math.min(1, this.bloody + 0.3);
+    this.show &= ~(1 << part), this.bloody = Math.min(1, this.bloody + 0.18);
     if (part >= 4) this.legsLeft--;
     return part;
   }
@@ -152,7 +152,7 @@ export class Creature {
     else if (s.state >= 2 && s.state <= 4 && !this.attack && !this.gunOnly) this.strike(["main", "off", "bite"][s.state - 2]);
     this.hp = s.hp;
     const hp = this.info.parts ? Math.min(1, this.info.parts.body / this.max.body * 0.6 + this.info.parts.head / this.max.head * 0.4) : s.hp / 100;
-    this.hurt += (1 - hp - this.hurt) * Math.min(1, dt * 3), this.bloody += (clamp((1 - hp) * 0.75, 0, 0.8) - this.bloody) * Math.min(1, dt * 0.35);
+    this.hurt += (1 - hp - this.hurt) * Math.min(1, dt * 3), this.bloody += (clamp((1 - hp) * 0.6, 0, 0.6) - this.bloody) * Math.min(1, dt * 0.35);
     this.pose(dt, place, jump, detail);
     this.wear();
   }
@@ -420,7 +420,7 @@ export class Creature {
     // Nerves still firing
     if (d.t < 4 && d.how !== "crusher" && hash(this.id, Math.floor(d.t * 7), 4) < 0.18 * (1 - d.t / 4)) { const z = this.limp[Math.floor(hash(this.id, Math.floor(d.t * 7), 8) * this.limp.length)]; if (z?.set) z.o.y -= 0.02, (z.o.x += 0.012); }
     this.jaw = Math.max(this.jaw, 0.6);
-    this.hurt = Math.min(1, this.hurt + dt * 0.4), this.bloody = Math.max(this.bloody, 0.45);
+    this.hurt = Math.min(1, this.hurt + dt * 0.4), this.bloody = Math.max(this.bloody, 0.35);
     this.wear();
   }
 

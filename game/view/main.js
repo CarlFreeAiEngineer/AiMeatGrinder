@@ -1,46 +1,167 @@
+// The display: gets ready behind the loading screen, then draws, and keeps itself fast enough.
 import * as THREE from "./lib/three.js";
 import { lightBox, materials, mirrorRoom, noiseTexture } from "./assets.js";
-import { setMaterialQuality, U } from "./glsl.js";
-import { Place } from "./place.js";
-import { Post } from "./post.js";
+import { BODIES } from "./bodies.js";
+import { Watch } from "./camera.js";
 import { Cast } from "./cast.js";
 import { Effects } from "./effects.js";
-import { BODIES } from "./bodies.js";
 import { skinGeometry } from "./flesh.js";
-const q = new URLSearchParams(location.search);
-const canvas = document.getElementById("stage");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance", alpha: false, depth: false, stencil: false });
-renderer.autoClear = false; renderer.info.autoReset = false;
-const post = new Post(renderer), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(62, 1, 0.08, 220);
-const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
-let jobs = 0; const waiting = new Map(); worker.onmessage = ({ data }) => { waiting.get(data.id)(data.r); };
-const ask = (m) => new Promise((ok) => { waiting.set(++jobs, ok); worker.postMessage({ ...m, id: jobs }); });
-let place, cast, fx, fixed = null, frame = 0, last = 0;
-globalThis.grinder = { U, post, scene, camera, renderer, fix: (e, a, f = 62) => { fixed = { e, a, f }; }, get place() { return place; }, get cast() { return cast; }, get fx() { return fx; }, stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }) };
-async function start(hello) {
-  U.uNoise.value = noiseTexture();
-  const [tex, data] = await Promise.all([materials(renderer, 1024), ask({ job: "city", map: hello.map, rich: 2 })]);
+import { setMaterialQuality, U } from "./glsl.js";
+import { Marks } from "./marks.js";
+import { Place } from "./place.js";
+import { Post } from "./post.js";
+import { Sounds } from "./sound.js";
+import { Glass } from "./ui.js";
+
+const ask = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
+const phone = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 820;
+const canvas = $("stage");
+const step = (t, words) => { $("load-b").style.transform = `scaleX(${t})`; if (words) $("load-t").textContent = words; };
+
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance" }); }
+catch { step(0, "This browser cannot draw in 3D (it needs WebGL 2). Another browser, or a newer one, will do."); throw new Error("No WebGL 2"); }
+renderer.autoClear = false, renderer.info.autoReset = false, (renderer.shadowMap.enabled = false);
+canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(), setTimeout(() => location.reload(), 800); });
+
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 0.07, 160), post = new Post(renderer), sounds = new Sounds();
+let place, cast, fx, watch, glass, marks, geos, frame = 0, last = 0, ready = false, hello = null, starting = false;
+
+// ---- how much to draw ----
+// Each rung asks a little less of the machine. `px` is the most points drawn, in millions.
+const TIERS = {
+  high: { shadow: true, fine: true, lights: 6, samples: 4, fog: 14, much: 1, lod: [10, 24], most: 9 },
+  medium: { shadow: false, fine: false, lights: 4, samples: 2, fog: 9, much: 0.6, lod: [6, 16], most: 4 },
+  low: { shadow: false, fine: false, lights: 2, samples: 0, fog: 5, much: 0.35, lod: [2.5, 9], most: 2 },
+};
+const RUNGS = [["high", 2.4], ["high", 1.7], ["high", 1.25], ["medium", 1.25], ["medium", 0.9], ["low", 0.75], ["low", 0.5], ["low", 0.33]];
+const want = ask.get("q"), fixed = TIERS[want] ? { high: 1, medium: 3, low: 5 }[want] : -1;
+let rung = fixed >= 0 ? fixed : phone ? 4 : 1, best = 0, samples = [], calm = 0, tier = null;
+function climb(k) {
+  rung = Math.max(0, Math.min(RUNGS.length - 1, k)), (samples = []), (calm = 0);
+  const name = RUNGS[rung][0], q = TIERS[name];
+  if (tier !== name) {
+    tier = name, setMaterialQuality(q), (U.uShadowOn.value = q.shadow ? 1 : 0), (post.fogM.defines.STEPS = q.fog), (post.fogM.defines.LAMPS = Math.min(4, q.lights)), (post.fogM.needsUpdate = true);
+    if (cast) cast.lodAt = q.lod, (cast.most = q.most), (fx.much = q.much);
+  }
+  fit();
+}
+function fit() {
+  const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2), [name, px] = RUNGS[rung], scale = Math.min(dpr, Math.sqrt((px * 1e6) / (w * h)));
+  renderer.setPixelRatio(Math.min(dpr, Math.max(1, scale))), renderer.setSize(w, h, false), post.size(w, h, scale, TIERS[name].samples);
+  post.final.uniforms.uSharp.value = scale < dpr * 0.9 ? 0.45 : 0.15, (camera.aspect = w / h);
+}
+/** Watch the time between pictures; step down quickly when it is slow, up slowly when it is not. */
+function measure(ms) {
+  if (fixed >= 0 || ms > 250 || document.hidden) return;
+  samples.push(ms); if (samples.length < 50) return;
+  samples.sort((a, b) => a - b); const slow = samples[Math.floor(samples.length * 0.7)]; samples = [];
+  if (slow > 40) climb(rung + 2), (best = rung), (calm = -20);
+  else if (slow > 20.5) climb(rung + 1), (best = rung), (calm = -20);
+  else if (slow < 17.6 && ++calm > (rung > best ? 5 : 25) && rung > 0) climb(rung - 1);
+}
+
+// ---- the shadow picture: only creatures and weapons throw one ----
+const shadow = { size: 1024, cam: new THREE.OrthographicCamera(-13, 13, 13, -13, 1, 40), dir: new THREE.Vector3(0.25, 1, 0.2) };
+{
+  const d = new THREE.DepthTexture(shadow.size, shadow.size, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare, (d.minFilter = d.magFilter = THREE.LinearFilter);
+  shadow.rt = new THREE.WebGLRenderTarget(shadow.size, shadow.size, { depthTexture: d }), (U.uShadowTex.value = d);
+}
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+function drawShadow(focus) {
+  const l = place.light, [nx, ny, nz] = l.size, x = Math.floor(focus.x), y = Math.floor(((focus.y + 1.8 - l.y0) / (l.y1 - l.y0)) * ny), z = Math.floor(focus.z), i = ((z * ny + y) * nx + x) * 4;
+  if (i >= 0 && i < l.dir.length) v1.set(l.dir[i] - 128, l.dir[i + 1] - 128, l.dir[i + 2] - 128).multiplyScalar(1 / 127), (v1.y = Math.max(0.55, v1.y)), v1.normalize(), shadow.dir.lerp(v1, 0.05).normalize();
+  const c = shadow.cam, texel = 26 / shadow.size;
+  v2.set(Math.round(focus.x / texel) * texel, focus.y, Math.round(focus.z / texel) * texel), c.position.copy(v2).addScaledVector(shadow.dir, 18), c.up.set(0, 0, 1), c.lookAt(v2), c.updateMatrixWorld(), c.updateProjectionMatrix();
+  U.uShadowMat.value.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+  renderer.setRenderTarget(shadow.rt), renderer.clear();
+  const kept = []; place.root.visible = false;
+  for (const o of scene.children) if (o !== cast.group && o.visible) kept.push(o), (o.visible = false);
+  for (const m of cast.group.children) if (m.shade) (m.was = m.material), (m.material = m.shade); else m.was = null;
+  renderer.render(scene, c);
+  for (const m of cast.group.children) if (m.was) m.material = m.was;
+  for (const o of kept) o.visible = true; place.root.visible = true;
+}
+
+// ---- getting ready ----
+const worker = new Worker(new URL("./worker.js", import.meta.url), { type: "module" }), second = new Worker(new URL("./worker.js", import.meta.url), { type: "module" });
+let jobs = 0; const waiting = new Map();
+for (const w of [worker, second]) w.onmessage = ({ data }) => { waiting.get(data.id)?.(data.r), waiting.delete(data.id); }, (w.onerror = (e) => console.error("worker", e.message));
+const work = (w, m) => new Promise((ok) => { waiting.set(++jobs, ok), w.postMessage({ ...m, id: jobs }); });
+
+const rough = phone ? 1.35 : 1, size = phone || (navigator.deviceMemory ?? 8) <= 4 ? 512 : 1024;
+let done = 0; const tick = (n, words) => step((done += n), words);
+// The skins and materials are the same for every district: start on them before the server answers
+const skins = Promise.all(BODIES.map((name, k) => work(k % 2 ? worker : second, { job: "body", name, rough }).then((r) => (tick(0.08), [name, r.map(skinGeometry)]))));
+U.uNoise.value = noiseTexture(), (U.uEnv.value = mirrorRoom(renderer));
+const paints = materials(renderer, size, () => tick(0.01));
+
+async function begin(m) {
+  starting = true, step(done, "Lighting the furnaces");
+  const [tex, data, bodies] = await Promise.all([paints, work(worker, { job: "city", map: m.map, rich: phone ? 1 : 2 }), skins]);
+  geos ??= Object.fromEntries(bodies), step(0.9, "Letting them in");
   [U.uTexC.value, U.uTexN.value] = tex;
-  [U.uLight.value, U.uDir.value] = lightBox(data.light);
-  const l = data.light; U.uBoxAt.value.set(0, l.y0, 0); U.uBoxPer.value.set(1 / l.size[0], 1 / (l.y1 - l.y0), 1 / l.size[2]);
-  U.uEnv.value = mirrorRoom(renderer);
-  U.uBlood.value = new THREE.DataTexture(new Uint8Array([0, 0, 0, 0]), 1, 1); U.uBlood.value.needsUpdate = true;
-  U.uMapPer.value.set(1 / (hello.map.w * 2), 1 / (hello.map.h * 2));
-  place = new Place(scene, hello.map, hello.movers, data);
-  const geos = {}; for (const b of BODIES) geos[b] = (await ask({ job: "body", name: b, rough: 1 })).map(skinGeometry);
-  fx = new Effects(scene, place, renderer, hello.map); cast = new Cast(scene, place, fx, geos); cast.hello(hello);
-  setMaterialQuality({ shadow: false, fine: true, lights: 6 });
+  if (place) location.reload();
+  const l = data.light; [U.uLight.value, U.uDir.value] = lightBox(l);
+  U.uBoxAt.value.set(0, l.y0, 0), U.uBoxPer.value.set(1 / l.size[0], 1 / (l.y1 - l.y0), 1 / l.size[2]), U.uMapPer.value.set(1 / (m.map.w * 2), 1 / (m.map.h * 2));
+  place = new Place(scene, m.map, m.movers, data), (fx = new Effects(scene, place, renderer, m.map)), (cast = new Cast(scene, place, fx, geos)), (marks = new Marks(scene, place)), (watch = new Watch(camera, place, cast, canvas)), (glass = new Glass(watch, sounds));
+  fx.sounds = sounds;
+  cast.on.die = (e, c, by) => { watch.died(c, by), glass.died(e, c, by); };
+  let slowFor = 0; watch.on.slow = (s) => { if (cast.lag < 5) slowFor = s; }, (begin.slow = (dt) => { slowFor -= dt, (cast.slow = slowFor > 0 ? 0.35 : 1); });
+  climb(rung), (tier = null), climb(rung);
+  cast.hello(hello), (starting = false);
+  // Ask for every program now, so that the first fight does not stutter
+  camera.position.set(m.map.w, 30, m.map.h), camera.lookAt(m.map.w, 0, m.map.h - 1), camera.updateMatrixWorld();
+  try { await renderer.compileAsync(scene, camera); } catch { /* they will be made when they are first needed */ }
+  const w = ask.get("view"); if (["map", "follow", "eyes", "direct"].includes(w)) watch.set(w); else watch.from = null;
   renderer.setAnimationLoop(loop);
 }
+
+const seen = new THREE.Vector3(); let hit = 0;
 function loop(t) {
-  const dt = Math.min(0.1, (t - last) / 1000); last = t; frame++;
-  U.uTime.value = t / 1000; renderer.info.reset();
-  renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight;
-  post.size(innerWidth, innerHeight, Math.min(devicePixelRatio, 1.5), 4);
-  if (fixed) { camera.position.set(...fixed.e); camera.lookAt(...fixed.a); camera.fov = fixed.f; }
-  camera.updateProjectionMatrix(); camera.updateMatrixWorld();
-  place.look(camera, false); place.step(dt, t / 1000); fx.begin(); grinder.each?.(); cast.step(dt, t / 1000, camera, null); fx.step(dt, camera);
-  post.render(scene, camera, frame); if (frame > 5) grinder.ready = true;
+  const now = performance.now() / 1000, ms = t - last, dt = Math.min(0.1, Math.max(0.001, ms / 1000)); last = t, frame++;
+  if (frame > 20) measure(ms);
+  begin.slow(dt), (U.uTime.value += dt * (cast.slow < 1 ? 0.35 : 1)), renderer.info.reset();
+  const c0 = watch.dying ?? cast.all.get(watch.who);
+  let c;
+  fx.begin(), place.step(dt, U.uTime.value), cast.step(dt, now, camera, c0 ?? null);
+  if (globalThis.grinder.pose) globalThis.grinder.pose(camera, U.uTime.value), (c = null), (place.top.visible = false), (U.uCut.value = 1000); else c = watch.step(dt, U.uTime.value);
+  // Through its own eyes, a creature does not see its own head
+  const eyes = watch.mode === "eyes" && c && !c.dead && !watch.from;
+  if (eyes) c.mat.uniforms.uShow.value &= ~2, (c.mat.uniforms.uLoose.value = 1); else if (watch.wore) watch.wore.mat.uniforms.uLoose.value = -1; watch.wore = eyes ? c : null;
+  U.uNear.value = eyes || watch.above ? 0 : 1.5, place.look(camera, watch.above), fx.step(dt * (cast.slow < 1 ? 0.35 : 1), camera), marks.step(cast, watch.who, watch.mode, watch.above && !globalThis.grinder.pose, watch.mapZoom);
+  const f = post.final.uniforms;
+  // Blows to the one we follow are felt on the glass
+  const pain = c && watch.mode !== "map" ? (c.dead ? Math.max(0, 0.7 - c.dead.t) : c.pain ?? 0) * (watch.mode === "eyes" ? 1 : watch.mode === "follow" ? 0.55 : 0.18) : 0;
+  hit += (pain - hit) * Math.min(1, dt * (pain > hit ? 40 : 5)), (f.uHit.value = hit), (f.uSlow.value += ((cast.slow < 1 ? 1 : 0) - f.uSlow.value) * Math.min(1, dt * 7));
+  if (c?.painDir) f.uHitDir.value.set(seen.copy(c.painDir).transformDirection(camera.matrixWorldInverse).x, 0);
+  // The eye gets used to dark and bright places
+  const l = place.light, [nx, ny, nz] = l.size, p = camera.position, q = watch.above ? null : ((Math.max(0, Math.min(nz - 1, Math.floor(p.z))) * ny + Math.max(0, Math.min(ny - 1, Math.floor(((p.y - l.y0) / (l.y1 - l.y0)) * ny)))) * nx + Math.max(0, Math.min(nx - 1, Math.floor(p.x)))) * 4;
+  const lum = q === null ? 0.9 : half(l.light[q]) * 0.35 + half(l.light[q + 1]) * 0.55 + half(l.light[q + 2]) * 0.1, wantE = watch.above ? 1.5 : Math.max(0.75, Math.min(1.9, 1.25 / Math.pow(Math.max(0.12, lum), 0.45)));
+  f.uExp.value += (wantE - f.uExp.value) * (watch.fresh ? 1 : Math.min(1, dt * 2.5)), (post.fogM.uniforms.uThick.value = watch.above ? 0.006 : 0.009), (post.fogM.uniforms.uFar.value = watch.above ? 400 : 60);
+  if (tier === "high" && !watch.above) drawShadow(c ? c.pos : p); else U.uShadowOn.value = 0; if (tier === "high" && !watch.above) U.uShadowOn.value = 1;
+  post.render(scene, camera, frame);
+  sounds.hear(camera, dt, watch.above), glass.step(cast, c, camera, watch.above, frame);
+  if (!ready && frame > 3) ready = true, step(1), $("load").classList.add("done"), setTimeout(() => ($("load").hidden = true), 900);
 }
-const { fakePlay } = await import("../../tests/view/fake.js");
-let begun = false; fakePlay({ onMessage: (m) => { if (m.t === "hello" && !begun) begun = true, start(m); if (m.t === "s") cast?.snap(m, performance.now() / 1000); if (m.t === "e") cast?.events(m.list); } });
+const half = (h) => { const e = (h >> 10) & 31; return e ? 2 ** (e - 15) * (1 + (h & 1023) / 1024) : (h & 1023) / 16777216; };
+addEventListener("resize", () => place && fit());
+
+// ---- the line to the server ----
+const heard = [];
+function onMessage(m) {
+  if (m.t === "hello") { hello = m, (heard.length = 0); if (place && !starting) { if (m.map.tiles.length === hello.map.tiles.length && same(m.map)) cast.hello(m); else location.reload(); } else if (!starting) begin(m); }
+  else if (!cast || starting) heard.push(m), heard.length > 100 && heard.shift();
+  else { if (heard.length) for (const h of heard.splice(0)) take(h); take(m); }
+}
+const same = (map) => { let n = 0; for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] !== place.map.tiles[i]) n++; return n < 60; };
+function take(m) { if (m.t === "s") cast.snap(m, performance.now() / 1000); else if (m.t === "e") cast.events(m.list); }
+
+globalThis.grinder = {
+  get ready() { return ready; }, get place() { return place; }, get cast() { return cast; }, get fx() { return fx; }, get watch() { return watch; }, U, post, scene, camera, renderer, climb,
+  fix(e, a, f = 58) { this.pose = (cam) => { cam.position.set(...e), cam.lookAt(...a), (cam.fov = f), (cam.near = 0.07), (cam.far = 200), (watch.above = false), cam.updateProjectionMatrix(), cam.updateMatrixWorld(); }; }, free() { this.pose = null; },
+  stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, tier, rung, px: [post.w, post.h], shown: cast?.near.length, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, programs: renderer.info.programs.length }),
+};
+const line = { onMessage, onOpen: () => ($("line").hidden = true), onClose: () => { if (ready) $("line").hidden = false; } };
+if (ask.has("fake")) { const { fakePlay } = await import("../../tests/view/fake.js"); fakePlay(line, Number(ask.get("fake")) || 50, Number(ask.get("seed")) || 5); }
+else { const { play } = await import(new URL("endlessmind/play.js", new URL(".", location.href)).href); play(line); }
