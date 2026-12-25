@@ -12,7 +12,7 @@ Metres and radians. `x` goes right and `y` goes down on the map; `z` is up. Angl
 
 ## The map
 
-`{ w, h, tiles, floor, links, areas }`. `tiles` is a string of `w*h` characters, row by row; `floor` an array of heights in metres, one per tile.
+`{ w, h, tiles, floor, links, areas, chutes }`. `tiles` is a string of `w*h` characters, row by row; `floor` an array of heights in metres, one per tile (for a lift, its lower height). `links` says what works what: `{ kind: "lift", mover, low, high }` and `{ kind: "switch", item, movers }`. `chutes` are the places creatures drop in, `{ x, y }` in metres.
 
 | Tile | What it is                                                                     |
 | ---- | ------------------------------------------------------------------------------ |
@@ -25,6 +25,7 @@ Metres and radians. `x` goes right and `y` goes down on the map; `z` is up. Angl
 | `S`  | Saw track: a blade runs along these tiles                                      |
 | `G`  | The Grinder: the turning drain in the middle; it drags you in and kills        |
 | `F`  | Furnace vent: a jet of fire on a rhythm                                        |
+| `^`  | Spikes: a spike trap that has been found; hurts to walk on                     |
 
 A creature can step up 0.6 m and drop any distance; a drop of more than 4 m hurts. A **trap** is a tile that looks like `.` in the map everyone is sent, until it kills or maims someone; then the map everyone sees changes.
 
@@ -32,17 +33,19 @@ A creature can step up 0.6 m and drop any distance; a drop of more than 4 m hurt
 
 `areas` is `[{ name, theme, x, y, w, h }]`, rectangles in tiles; where two overlap, the later one counts. `theme` is one of `iron`, `flesh`, `furnace`, `acid`, `bone`, `cold`, `drain`; the display draws any other word as the nearest of these.
 
-`movers` in `hello` is `[{ kind, tiles, v }]`, with `tiles` a list of tile numbers (`y*w+x`), and a snapshot sends `[index, v]`. What `v` means: `door` 0 shut to 1 open; `lift` its floor's height now, in metres; `crusher` 0 up to 1 on the floor; `saw` 0 to 1 along its tiles, in the order listed; `vent` 0 off, up to 1 just before it burns (a warning glow), 1 burning; `drain` its angle in radians.
+`movers` in `hello` is `[{ kind, tiles, v }]`, with `tiles` a list of tile numbers (`y*w+x`), and a snapshot sends `[index, v]`. What `v` means: `door` 0 shut to 1 open; `lift` its floor's height now, in metres; `crusher` 0 up to 1 on the floor; `saw` 0 to 1 along its tiles, in the order listed; `vent` 0 off, up to 1 just before it burns (a warning glow), 1 burning; `drain` its angle in radians (it turns faster, and pulls harder, during a surge).
 
-`items` are `{ id, kind, x, y, z }`, with `kind` a weapon, `ammo`, `corpse` (also `body` and `of`, the dead creature's id) or `part` (also `part`, `body` and `of`). Gone from the list: `{ t: "e" }` with `item` and `gone: true`.
+`items` are `{ id, kind, x, y, z, n }`, with `kind` a weapon, `ammo`, `corpse` (also `body` and `of`, the dead creature's id), `part` (also `part`, `body` and `of`), `marrow` (energy and health), `splice` (grows back a lost part) or `switch` (fixed; sets off the machines `links` names). `n` is the ammo or food in it.
 
-`how` in `die` is a weapon's name, `claws`, `bite`, `crusher`, `saw`, `acid`, `fire`, `grinder`, `door`, `fall` or `starved`.
+`how` in `die` is a weapon's name, `claws`, `bite`, `pounce`, `fist`, `blade`, `pincer`, `spit`, `crusher`, `saw`, `acid`, `fire`, `grinder`, `door`, `trapdoor`, `spikes`, `fall` or `starved`. When `by` is set and `how` is a machine, that creature shoved the dead one in.
 
 ## Creatures
 
 Five bodies: `hound` (four legs, fast, bites), `brute` (huge, slow, two fists), `stalker` (tall, thin, long blade arms), `crawler` (low, six legs, takes little damage from the front), `wretch` (man-sized, weak, carries any weapon best). A body has parts, each with its own health: `head`, `body`, `armL`, `armR`, `legs` (a number remaining). A part at zero comes off and lies on the floor. Losing legs slows; losing an arm drops what it held; losing the head or the body kills.
 
 `energy` runs from 0 to 100. Moving, attacking and extra thinking use it. At 0 the creature starves (slow damage). Eating a corpse or a loose part restores energy and some health.
+
+`hp` is 0 to 100, how far the creature is from death (the worse off of head and body). `parts` is `{ head, body, armL, armR, legs }`: health left for the first four (0 is gone, or never there) and the number of legs. `held` is `{ main, off }`, each `null` or `{ kind, ammo }`; the right arm is main.
 
 Weapons lie in the world and are held in an arm: `none` (the body's own claws or teeth), `cleaver`, `nailgun`, `scatter` (short range, wide), `lance` (slow, pierces everything in a line), `mortar` (thrown over walls). Ranged weapons use ammo.
 
@@ -59,8 +62,8 @@ It acts by calling functions; the last call of each kind counts, and the body ke
 | ------------------------ | --------------------------------------------------------------------------- |
 | `move(x, y)`             | Push that way, as a vector no longer than 1; `move(0, 0)` stops             |
 | `face(angle)`            | Turn toward an angle                                                        |
-| `attack(kind)`           | `"main"`, `"off"`, `"bite"` or `"none"`                                     |
-| `use()`                  | Pick up, eat, or work a switch, whichever is nearest                        |
+| `attack(kind, aim, far)` | `"main"`, `"off"`, `"bite"` or `"none"`; `aim` and `far` may be left out     |
+| `use(id)`                | Pick up, eat, or work a switch: that item, or the nearest if left out       |
 | `drop()`                 | Let go of what is held                                                      |
 | `think(text)`            | A public thought, up to 80 characters                                       |
 | `mark(kind, x, y)`       | A public mark: `"target"`, `"fear"`, `"goal"`; up to 8                      |
@@ -70,6 +73,8 @@ It acts by calling functions; the last call of each kind counts, and the body ke
 | `buy(steps)`             | Buy extra steps this turn with energy: 1 energy for 2000 steps              |
 | `rand()`                 | A number from 0 to 1                                                        |
 | `log(text)`              | Private: goes to the owner only                                             |
+
+`aim` is `"body"` (as when left out), `"head"`, `"arms"` or `"legs"`. `far` is how many metres away a mortar shell should land. A body points its weapon up and down by itself. `me.orders` is a list of `{ tick, text }`, and `world.noise` a list of `{ x, y, loud, kind }` from the last second.
 
 **Steps.** Each turn a brain gets 4000 steps. A turn that has not finished is paused, not stopped: it carries on next turn with a new allowance, and it does not see the newer world until it finishes. A brain that throws an error is dead: the body twitches until the owner sends another.
 
@@ -92,8 +97,11 @@ The display and an owner's AI use the same line, `<base>endlessmind/play` (a Web
 From the server:
 
 - `{ t: "hello", you, map, items, creatures, movers, wall, limits }` once. `creatures` are full: `{ id, name, owner, body, stray, x, y, z, a, hp, parts, energy, held, kills, born, thought, marks, path, state }`.
-- `{ t: "s", k, c, m }` 10 times a second. `k` is the tick; `c` one row per living creature: `[id, x, y, z, a, state, hp]`, numbers rounded to 2 places, `state` one of `0` idle, `1` moving, `2` attacking main, `3` off, `4` bite, `5` eating, `6` surgery, `7` twitching, `8` falling, `9` stunned; `m` the movers that changed: `[index, value]`.
-- `{ t: "e", list }` things that happened: `spawn` (a full creature), `die` (`id, by, how, x, y, z`), `limb` (`id, part, x, y, z, vx, vy, vz, item`), `hit` (`id, by, part, dmg, x, y, z`), `shot` (`by, kind, x, y, z, tx, ty, tz`), `item` (added or gone), `parts` (`id, parts, energy, held`), `thought` (`id, text`), `marks` (`id, marks, path`), `map` (a trap shown: `i, tile, floor`), `surgery` (`id`), `noise`.
+- `{ t: "s", k, c, m, i }` 10 times a second. `k` is the tick; `c` one row per living creature: `[id, x, y, z, a, state, hp]`, numbers rounded to 2 places, `state` one of `0` idle, `1` moving, `2` attacking main, `3` off, `4` bite, `5` eating, `6` surgery, `7` twitching, `8` falling, `9` stunned; `m` the movers that changed: `[index, value]`; `i`, when there is one, the items that moved: `[id, x, y, z]`.
+- `{ t: "e", list }` things that happened, each `{ e: "<its name>", ... }`: `spawn` (`c`, a full creature), `die` (`id, by, how, x, y, z`), `limb` (`id, part, x, y, z, vx, vy, vz, item`), `hit` (`id, by, part, dmg, x, y, z`), `shot` (`by, kind, x, y, z, tx, ty, tz`), `item` (`item`, a new or changed one in full, or `id` and `gone: true`), `parts` (`id, parts, energy, held`), `thought` (`id, text`), `marks` (`id, marks, path`), `map` (a trap shown: `i, tile, floor`), `surgery` (`id`), `noise` (`x, y, loud, kind`).
+- `{ t: "source", of, code }`: the answer to `source`.
+
+In `hello`, `you` is the id of your living creature or `null`; `wall` the all-time top list, `[{ name, owner, body, kills, ticks, how }]`; `limits` the numbers a sender must keep to. A refused message of any kind gets `{ t: "refused", why, line }`, with `line` only when code is at fault.
 
 To the server:
 
