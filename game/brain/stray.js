@@ -11,7 +11,7 @@ export const STRAY = String.raw`// THE STRAY. A brain with no AI behind it. Copy
 // What this brain knows of each body: radius, running speed, how far its own blows reach,
 // and how dangerous it is.
 const BODY = {
-  hound: { r: 0.55, speed: 11.5, reach: 0.8, power: 0.8 },
+  hound: { r: 0.55, speed: 11.5, reach: 0.8, power: 0.9 },
   brute: { r: 0.9, speed: 6.4, reach: 1.5, power: 1.7 },
   stalker: { r: 0.55, speed: 8.6, reach: 2.6, power: 1.2 },
   crawler: { r: 0.75, speed: 7.2, reach: 0.9, power: 1.2 },
@@ -280,7 +280,7 @@ function turn(me, world, memory) {
     memory.side = me.id % 2 ? 1 : -1;
     memory.kills = 0;
     memory.wayTick = memory.stuckTick = memory.slip = memory.itemTick = memory.lookTick = memory.roamTick = memory.lostTick = memory.angry = memory.chaseTick = 0;
-    memory.restTick = tick + 60;
+    memory.restTick = tick + 200;
     memory.roamX = memory.roamY = memory.stuckX = memory.stuckY = memory.wayX = memory.wayY = 0;
     memory.item = 0;
     memory.fleeing = false;
@@ -292,7 +292,7 @@ function turn(me, world, memory) {
   if (me.kills > memory.kills) {
     memory.kills = me.kills;
     say(memory, tick, "kill", "");
-    memory.restTick = tick + 300 + Math.floor(rand() * 300);
+    memory.restTick = tick + 400 + Math.floor(rand() * 400);
   }
 
   // What is in the hands: a gun with something in it, or nothing worth the name.
@@ -349,8 +349,8 @@ function turn(me, world, memory) {
   const level = Math.abs(target.z - me.z) < 1.2;
 
   // Badly hurt and losing: get out of sight. Healed, or cornered: fight.
-  if (me.hp < 45 && power(target) > power(me)) memory.fleeing = true;
-  if (me.hp > 60 || target.hp < me.hp || (away < 2.6 && BODY[target.body].speed > BODY[me.body].speed)) memory.fleeing = false;
+  if (me.hp < 60 && power(target) > power(me) * 0.9) memory.fleeing = true;
+  if (me.hp > 75 || target.hp < me.hp - 15 || (away < 2.6 && BODY[target.body].speed > BODY[me.body].speed)) memory.fleeing = false;
 
   const goods = memory.item ? dist(me.x, me.y, memory.itemX, memory.itemY) : 1e9;
   const safe = away > 9 || (!seen && away > 5);
@@ -398,17 +398,17 @@ function turn(me, world, memory) {
   // Choose fights: with the weaker, with the busy, with whoever bit first. Leave the rest alone.
   // A fight that goes nowhere, or one just won, is followed by a while of minding its own business.
   if (seen) memory.lostTick = tick;
-  if (me.hp < memory.wasHp - 2 && away < 9) memory.angry = tick + 30;
+  if (me.hp < memory.wasHp - 2 && away < 9) memory.angry = tick + 24;
   memory.wasHp = me.hp;
   const angry = tick < memory.angry;
   const edge = power(me) / power(target);
   const easy = target.state === 5 || target.state === 9 || target.state === 6;
   if (tick > memory.chaseTick + 100) {
     memory.chaseTick = tick;
-    if (away > 3.5) memory.restTick = tick + 200 + Math.floor(rand() * 200);
+    if (away > 3) memory.restTick = tick + 400 + Math.floor(rand() * 200);
   }
   memory.blind = angry && me.hp < 60;
-  const keen = tick >= memory.restTick && away < 13 && (edge > 1.2 || easy || target.kills > 4);
+  const keen = tick >= memory.restTick && away < 10 && (edge > 1.3 || easy || target.kills > 4);
   if (tick - memory.lostTick > 25 || !(keen || (angry && edge > 0.8))) return prowl(me, world, memory);
 
   const reach = gun && gun.range ? gun.range * 0.8 : 7;
