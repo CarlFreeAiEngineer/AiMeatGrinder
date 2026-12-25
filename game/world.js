@@ -1,13 +1,14 @@
 // The rules of the machine: bodies, blows, shots, falling, eating and everything that turns, cuts and
 // burns. Nothing here knows the time of day or the network: `step` moves the world on by one tick, and
-// the same seed and the same calls always give the same fight. The numbers are in tables.js, the place
+// the same seed, secret and calls always give the same fight. The seed draws the map, and anyone can work
+// it out from there; the secret decides what must stay unknown, and never leaves here. The numbers are in tables.js, the place
 // in map.js. What happened is left in `world.events` for whoever tells the watchers, and `view` is the
 // one picture of the world that brains and displays are both given.
 
 import { DRAIN, makeDistrict, SIZE, STEP_UP, TILE } from "./map.js";
-import { pick, seeded } from "./random.js";
+import { pick, practiceSecret, secretStream } from "./random.js";
 import { wayFinder } from "./route.js";
-import { AIM, ANYWHERE, BODIES, DT, EAT, ENERGY, FOOD, HAZARD, KNIT, MARROW, PULL, RATE, REACH_USE, ROT, SHOVE, SURGERY, SWITCH, WEAPONS, WRETCH } from "./tables.js";
+import { AIM, ANYWHERE, BODIES, DT, EAT, ENERGY, FOOD, HAZARD, KNIT, MARROW, PULL, RATE, REACH_USE, ROT, SHOVE, SURGERY, SWITCH, TRAPS, WEAPONS, WORTHY, WRETCH } from "./tables.js";
 
 export const STATE = { idle: 0, moving: 1, main: 2, off: 3, bite: 4, eating: 5, surgery: 6, twitching: 7, falling: 8, stunned: 9 };
 const GRAVITY = 22;
@@ -16,6 +17,7 @@ const MOST_BOLTS = 400;
 const MACHINES = new Set(["grinder", "crusher", "saw", "fire", "acid", "door", "trapdoor", "spikes", "fall"]);
 
 /**
+ * @typedef {{ kind: "trapdoor" | "bridge" | "spikes", tiles: number[] }} Trap
  * @typedef {"main" | "off" | "bite"} Slot
  * @typedef {{ kind: string, ammo: number }} Held
  * @typedef {{ head: number, body: number, armL: number, armR: number, legs: number }} Parts
@@ -29,10 +31,11 @@ const MACHINES = new Set(["grinder", "crusher", "saw", "fire", "acid", "door", "
  *   main: Held | null, off: Held | null, kills: number, strayKills: number, shoves: number, damage: number, born: number,
  *   wantX: number, wantY: number, wantA: number | null, attack: { slot: Slot, aim: string, far: number } | null,
  *   ready: Record<Slot, number>, swing: { slot: Slot, attack: import("./tables.js").Attack, tick: number, aim: string, far: number } | null, show: number, shown: number,
- *   eats: number, hurtAt: number, stun: number, frozen: number, dead: boolean, twitch: boolean, sawn: number, shove: { by: number, tick: number } | null,
+ *   eats: number, foughtAt: number, blood: Map<number, number>, hurtAt: number, stun: number, frozen: number, dead: boolean, twitch: boolean, sawn: number, shove: { by: number, tick: number } | null,
  *   thought: string, marks: { kind: string, x: number, y: number }[], path: Point[], fresh: { parts: boolean, thought: boolean, marks: boolean },
  *   told: { parts: Parts, energy: number, held: { main: Held | null, off: Held | null }, thought: string, marks: { kind: string, x: number, y: number }[], path: Point[], partsAt: number, thoughtAt: number, marksAt: number },
- * }} Creature `head`, `trunk`, `armL`, `armR` and `legs` are health; `told` is what everyone has been told
+ * }} Creature `head`, `trunk`, `armL`, `armR` and `legs` are health; `told` is what everyone has been told;
+ * `blood` is the health it has taken from each creature it hurt, and `foughtAt` when it last struck or was struck
  */
 
 /** Two places after the point is all anyone is told. @param {number} n */
@@ -44,27 +47,46 @@ const clamp = (n, low, high) => (n < low ? low : n > high ? high : n);
 
 /** @typedef {ReturnType<typeof createWorld>} World */
 
-/** A new district with nobody in it. @param {number} seed */
-export function createWorld(seed) {
+/** What each stream of the secret decides. A creature's own `rand` is stream 1000 plus its id. */
+const STREAM = { dice: 1, traps: 2, rhythms: 3, items: 4, brains: 5, creature: 1000 };
+
+/**
+ * A new district with nobody in it. Leave the secret out only for practice and tests: it is then made
+ * from the seed.
+ * @param {number} seed @param {Uint32Array} [secret] eight random words
+ */
+export function createWorld(seed, secret = practiceSecret(seed)) {
   const district = makeDistrict(seed);
+  const fate = secretStream(secret, STREAM.rhythms);
   const n = SIZE * SIZE;
   const world = {
     tick: 0,
-    rand: seeded(seed),
+    /** The dice of every fight. */
+    rand: secretStream(secret, STREAM.dice),
+    /** Where the traps go, and what lies on the pads. */
+    hide: secretStream(secret, STREAM.traps),
+    deal: secretStream(secret, STREAM.items),
+    /** A seed for each brain's own Math.random. */
+    brains: secretStream(secret, STREAM.brains),
+    /** The `rand` of one creature. @param {number} id */
+    randOf: (id) => secretStream(secret, STREAM.creature + id),
     map: district.map,
     movers: district.movers,
-    rhythms: district.rhythms,
-    traps: district.traps,
-    /** Which trap each tile hides, or -1. */
-    trapAt: new Int16Array(n).fill(-1),
+    rhythms: district.paces.map(({ least, most }) => {
+      const period = least + Math.floor(fate() * (most - least + 1));
+      return { period, phase: Math.floor(fate() * period) };
+    }),
+    hideouts: district.hideouts,
+    /** The trap each tile hides, if it does. @type {(Trap | null)[]} */
+    trapAt: new Array(n).fill(null),
     /** The height of every tile now, with the lifts where they are. */
     floor: Float64Array.from(district.map.floor),
     /** 1 where nothing passes now: walls, shut doors, crushers that are down. */
     solid: Uint8Array.from(district.map.tiles, (tile) => (tile === "#" || tile === "D" ? 1 : 0)),
     burning: new Uint8Array(n),
     /** What each mover remembers between ticks. */
-    machines: district.movers.map(() => ({ hold: 0, rest: 0, by: 0, byTick: -1000, told: 0 })),
-    /** @type {{ trap: number, tick: number }[]} */
+    machines: district.movers.map(() => ({ hold: 0, rest: 0, by: 0, byTick: -1000, byTill: -1, told: 0 })),
+    /** Traps that went off, and when each is mended. @type {{ trap: Trap, level: number, tick: number }[]} */
     mending: [],
     pads: district.pads.map((pad) => ({ ...pad, item: 0, next: 0 })),
     surge: 0,
@@ -87,7 +109,7 @@ export function createWorld(seed) {
     /** @type {{ tick: number, view: any } | null} */
     seen: null,
   };
-  world.traps.forEach((trap, t) => trap.armed && trap.tiles.forEach((i) => (world.trapAt[i] = t)));
+  for (const [kind, many] of Object.entries(TRAPS)) for (let k = 0; k < many; k++) arm(world, /** @type {Trap["kind"]} */ (kind));
   for (const { x, y, movers } of district.switches) {
     const item = addItem(world, "switch", x, y, 0);
     world.map.links.push({ kind: "switch", item: item.view.id, movers });
@@ -208,17 +230,18 @@ function bang(world, kind, x, y, loud) {
   world.events.push({ e: "noise", x: round(x), y: round(y), loud, kind });
 }
 
-/** Whose doing it is when a machine hurts this creature: whoever just shoved it, or threw the switch. @param {World} world @param {Creature} c @param {{ by: number, byTick: number }} [machine] */
+/** Whose doing it is when a machine hurts this creature: whoever just shoved it, or threw the switch. @param {World} world @param {Creature} c @param {{ by: number, byTill: number }} [machine] */
 function blame(world, c, machine) {
   if (c.shove && world.tick - c.shove.tick <= SHOVE.lasts) return c.shove.by;
-  if (machine && machine.by !== c.id && world.tick - machine.byTick <= SHOVE.lasts) return machine.by;
+  if (machine && machine.by !== c.id && world.tick <= machine.byTill) return machine.by;
   return 0;
 }
 
 /** @param {World} world */
 function runMachines(world) {
   const { tick, movers, machines, rhythms, creatures } = world;
-  if (tick % PULL.every < PULL.lasts && tick > PULL.lasts) world.surge = Math.max(world.surge, 1);
+  const round = rhythms[movers.findIndex((mover) => mover.kind === "drain")];
+  if ((tick + round.phase) % round.period < PULL.lasts && tick > PULL.lasts) world.surge = Math.max(world.surge, 1);
   else if (world.surge) world.surge--;
   world.burning.fill(0);
   movers.forEach((mover, m) => {
@@ -298,11 +321,15 @@ function throwSwitch(world, movers, by) {
     machine.by = by.id;
     machine.byTick = world.tick;
     const { kind } = world.movers[m];
+    // Only the one round that the switch began is the thrower's work.
+    machine.byTill = world.tick + (kind === "drain" ? PULL.lasts : kind === "crusher" ? 16 : 36);
     const rhythm = world.rhythms[m];
     if (kind === "drain") world.surge = PULL.lasts;
     else rhythm.phase = (((rhythm.period - (kind === "crusher" ? 20 : 34) - world.tick) % rhythm.period) + rhythm.period) % rhythm.period;
   }
-  if (worked) bang(world, "switch", by.x, by.y, 15);
+  if (!worked) return;
+  by.energy = Math.max(0, by.energy - ENERGY.pull);
+  bang(world, "switch", by.x, by.y, 15);
 }
 
 /** Change what everyone is told about some tiles. @param {World} world @param {number[]} at @param {string} tile @param {number} floor */
@@ -318,13 +345,29 @@ function redraw(world, at, tile, floor) {
   world.route = wayFinder(world.map, world.movers);
 }
 
-/** A hidden trap goes off under someone, and is hidden no longer. @param {World} world @param {number} t @param {Creature} c */
-function spring(world, t, c) {
-  const trap = world.traps[t];
+/** Hide a trap of this kind somewhere, well away from every other so that each can be walked round. @param {World} world @param {Trap["kind"]} kind */
+function arm(world, kind) {
+  const near = (/** @type {number} */ i) => {
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) if (world.trapAt[i + dy * SIZE + dx] || world.mending.some(({ trap }) => trap.tiles.includes(i + dy * SIZE + dx))) return true;
+    }
+    return false;
+  };
+  for (let tries = 0; tries < 60; tries++) {
+    const tiles = kind === "bridge" ? pick(world.hide, world.hideouts.bridges) : [pick(world.hide, world.hideouts.open)];
+    // A false bridge may lie beside another, since the acid under it can be waded.
+    if (tiles.some((i) => world.map.tiles[i] !== "." || world.trapAt[i] || (kind !== "bridge" && near(i)))) continue;
+    if ([...world.creatures.values()].some((c) => tiles.includes(tileAt(c.x, c.y)))) continue;
+    for (const i of tiles) world.trapAt[i] = { kind, tiles };
+    return;
+  }
+}
+
+/** A hidden trap goes off under someone, and is hidden no longer. @param {World} world @param {Trap} trap @param {Creature} c */
+function spring(world, trap, c) {
   const level = world.floor[trap.tiles[0]];
-  trap.armed = false;
-  for (const i of trap.tiles) world.trapAt[i] = -1;
-  world.mending.push({ trap: t, tick: world.tick + HAZARD.trapOpen });
+  for (const i of trap.tiles) world.trapAt[i] = null;
+  world.mending.push({ trap, level, tick: world.tick + HAZARD.trapOpen });
   const who = blame(world, c);
   bang(world, trap.kind, c.x, c.y, 14);
   if (trap.kind === "trapdoor") {
@@ -342,20 +385,15 @@ function spring(world, t, c) {
   }
 }
 
-/** Mend traps that were found long ago, and arm another somewhere for each. @param {World} world */
+/** Mend traps that were found long ago, and hide another somewhere for each. @param {World} world */
 function mend(world) {
   const [next] = world.mending;
   if (!next || world.tick < next.tick) return;
-  const trap = world.traps[next.trap];
+  const { trap, level } = next;
   for (const c of world.creatures.values()) if (trap.tiles.includes(tileAt(c.x, c.y))) return;
   world.mending.shift();
-  const level = world.map.floor[trap.tiles[0]] + (trap.kind === "trapdoor" ? 6 : trap.kind === "bridge" ? 0.5 : 0);
   redraw(world, trap.tiles, ".", level);
-  const spares = world.traps.filter((other) => !other.armed && !world.mending.some((m) => world.traps[m.trap] === other));
-  const chosen = pick(world.rand, spares);
-  if (!chosen) return;
-  chosen.armed = true;
-  for (const i of chosen.tiles) world.trapAt[i] = world.traps.indexOf(chosen);
+  arm(world, trap.kind);
 }
 
 // ---- Things that lie about
@@ -388,7 +426,7 @@ function changeItem(world, item, n) {
 function stock(world) {
   world.pads.forEach((pad, p) => {
     if (world.items.get(pad.item)?.pad === p || world.tick < pad.next) return;
-    const kind = pick(world.rand, pad.kinds);
+    const kind = pick(world.deal, pad.kinds);
     pad.item = addItem(world, kind, pad.x, pad.y, WEAPONS[kind]?.ammo ?? (kind === "ammo" ? 1 : 0), { pad: p }).view.id;
   });
 }
@@ -466,7 +504,12 @@ function hurt(world, c, part, dmg, by, how) {
   if ((part === "armL" && c.armL <= 0) || (part === "armR" && c.armR <= 0) || (part === "legs" && c.legs <= 0)) part = "body";
   world.events.push({ e: "hit", id: c.id, by, part, dmg: Math.round(dmg), x: round(c.x), y: round(c.y), z: round(c.z + c.table.height * (part === "head" ? 0.9 : part === "legs" ? 0.25 : 0.6)) });
   const from = world.creatures.get(by);
-  if (from) from.damage += dmg;
+  if (from && from !== c) {
+    from.damage += dmg;
+    from.blood.set(c.id, (from.blood.get(c.id) ?? 0) + dmg);
+    c.foughtAt = world.tick;
+    c.eats = 0;
+  }
   c.fresh.parts = true;
   c.hurtAt = world.tick;
   if (part === "head") c.head -= dmg;
@@ -503,18 +546,31 @@ function sever(world, c, part) {
   }
 }
 
+/**
+ * Whether killing this creature counts. Strays always do. A fighter does only if it fought: otherwise one
+ * person could feed helpless creatures to a strong one. Blood drawn from the killer is the easiest to
+ * arrange, so more of it is needed.
+ * @param {Creature} c @param {number} by
+ */
+function worthy(c, by) {
+  if (c.stray) return true;
+  const own = c.blood.get(by) ?? 0;
+  return own >= WORTHY.killer || c.damage - own >= WORTHY.others;
+}
+
 /** @param {World} world @param {Creature} c @param {number} by @param {string} how */
 function die(world, c, by, how) {
   if (c.dead) return;
   c.dead = true;
   world.creatures.delete(c.id);
   const killer = by === c.id ? undefined : world.creatures.get(by);
-  if (killer) {
+  const fair = killer !== undefined && worthy(c, by);
+  if (killer && fair) {
     killer.kills++;
     if (c.stray) killer.strayKills++;
     if (MACHINES.has(how)) killer.shoves++;
   }
-  world.events.push({ e: "die", id: c.id, by: killer ? by : 0, how, x: round(c.x), y: round(c.y), z: round(c.z) });
+  world.events.push({ e: "die", id: c.id, by: killer ? by : 0, how, x: round(c.x), y: round(c.y), z: round(c.z), ...(killer && !fair ? { idle: true } : {}) });
   world.deaths.push({ creature: c, by: killer ? by : 0, how });
   sound(world, "death", c.x, c.y, 16);
   if (how === "grinder" || how === "trapdoor") return;
@@ -542,6 +598,7 @@ function strike(world, c) {
     const attack = attackOf(c, slot);
     if (attack && tick >= c.ready[slot]) {
       c.eats = 0;
+      c.foughtAt = tick;
       const skilled = c.body === "wretch" && heldFor(c, slot);
       c.ready[slot] = tick + Math.round(attack.cool * (skilled ? WRETCH.cool : 1));
       c.energy = Math.max(0, c.energy - attack.energy);
@@ -558,6 +615,7 @@ function strike(world, c) {
   if (!c.swing || tick < c.swing.tick) return;
   const { slot, attack, aim, far } = c.swing;
   c.swing = null;
+  c.foughtAt = tick;
   const held = heldFor(c, slot);
   if (attack.ammo && slot !== "bite") {
     if (!held || held.kind !== attack.how || held.ammo <= 0) return;
@@ -572,6 +630,17 @@ function strike(world, c) {
 /** How much of a blow from (x, y) gets through. @param {Creature} c @param {number} x @param {number} y */
 const armour = (c, x, y) => (c.table.armour && Math.abs(wrap(Math.atan2(y - c.y, x - c.x) - c.a)) < 1.05 ? c.table.armour : 1);
 
+/**
+ * Whether a close blow can get from one creature to another. On the level it goes at waist height; up or
+ * down a ledge it goes over the edge, from as high as the higher of them can reach.
+ * @param {World} world @param {Creature} c @param {Creature} to
+ */
+function within(world, c, to) {
+  if (Math.abs(to.z - c.z) <= 0.6) return clear(world, c.x, c.y, c.z + 1, to.x, to.y, to.z + 1);
+  const top = Math.max(c.z + c.table.height, to.z + to.table.height) + 0.2;
+  return clear(world, c.x, c.y, top, to.x, to.y, top);
+}
+
 /** A close blow. @param {World} world @param {Creature} c @param {import("./tables.js").Attack} attack @param {number} dmg @param {string} aim */
 function swing(world, c, attack, dmg, aim) {
   /** @type {{ to: Creature, away: number }[]} */
@@ -580,10 +649,10 @@ function swing(world, c, attack, dmg, aim) {
     if (to === c) continue;
     const away = Math.hypot(to.x - c.x, to.y - c.y);
     const gap = away - to.table.radius - c.table.radius;
-    if (gap > /** @type {number} */ (attack.reach) || Math.abs(to.z - c.z) > 2) continue;
+    if (gap > /** @type {number} */ (attack.reach) || Math.abs(to.z - c.z) > Math.max(2, c.table.height + 0.4)) continue;
     // A thing that fills your view is hard to miss, so nearness widens the arc.
     if (Math.abs(wrap(Math.atan2(to.y - c.y, to.x - c.x) - c.a)) > /** @type {number} */ (attack.arc) + Math.atan2(to.table.radius, away) * 0.7) continue;
-    if (clear(world, c.x, c.y, c.z + 1, to.x, to.y, to.z + 1)) hits.push({ to, away });
+    if (within(world, c, to)) hits.push({ to, away });
   }
   if (!attack.sweep && hits.length > 1) hits = [hits.reduce((a, b) => (b.away < a.away ? b : a))];
   for (const { to, away } of hits) {
@@ -737,7 +806,7 @@ export function spawn(world, who) {
     head: table.head, trunk: table.body, armL: table.arm, armR: table.arm, legs: table.leg * table.legs, energy: 100,
     main: null, off: null, kills: 0, strayKills: 0, shoves: 0, damage: 0, born: world.tick,
     wantX: 0, wantY: 0, wantA: null, attack: null, ready: { main: 0, off: 0, bite: 0 }, swing: null, show: 0, shown: 0,
-    eats: 0, hurtAt: 0, stun: 0, frozen: 0, dead: false, twitch: false, sawn: 0, shove: null,
+    eats: 0, foughtAt: -1000, blood: new Map(), hurtAt: 0, stun: 0, frozen: 0, dead: false, twitch: false, sawn: 0, shove: null,
     thought: "", marks: [], path: [], fresh: { parts: false, thought: false, marks: false },
     told: { parts: partsOf(/** @type {any} */ ({ head: table.head, trunk: table.body, armL: table.arm, armR: table.arm, legs: table.leg * table.legs, table })), energy: 100, held: { main: null, off: null }, thought: "", marks: [], path: [], partsAt: 0, thoughtAt: -100, marksAt: -100 },
   };
@@ -835,7 +904,8 @@ function live(world, c) {
   const tile = world.map.tiles[at];
   if (tile === "G" && away > DRAIN.radius + 2 && c.z < ground + 3) return die(world, c, blame(world, c), "trapdoor");
   if (!c.air) {
-    if (world.trapAt[at] >= 0) spring(world, world.trapAt[at], c);
+    const trap = world.trapAt[at];
+    if (trap) spring(world, trap, c);
     if (!c.dead && (tick + c.id) % HAZARD.every === 0) {
       if (tile === "~") hurt(world, c, rand() < 0.35 ? "legs" : "body", HAZARD.acid, blame(world, c), "acid");
       if (tile === "^" && !c.dead) hurt(world, c, "legs", HAZARD.spikes, blame(world, c), "spikes");
@@ -927,8 +997,10 @@ function use(world, c, wanted) {
   }
   if (!best) return;
   const { kind, n } = best.view;
-  if (kind === "corpse" || kind === "part") c.eats = best.view.id;
-  else if (kind === "switch") {
+  if (kind === "corpse" || kind === "part") {
+    // Nobody eats in a fight: a blow struck or taken ends a meal, and the next must wait.
+    if (!c.swing && world.tick - c.foughtAt >= EAT.after) c.eats = best.view.id;
+  } else if (kind === "switch") {
     const link = world.map.links.find((link) => link.kind === "switch" && link.item === best?.view.id);
     if (link?.kind === "switch") throwSwitch(world, link.movers, c);
   } else if (kind === "marrow") {
@@ -1111,7 +1183,7 @@ export function words(text, most) {
  * @param {World} world @param {Creature} c @returns {Record<string, { cost: number, fn: (args: any[]) => any }>}
  */
 export function calls(world, c) {
-  const rand = seeded(c.id * 7919 + world.tick);
+  const rand = world.randOf(c.id);
   /** Marks are gathered afresh each turn. */
   let marksTick = -1;
   const place = (/** @type {unknown} */ n) => Math.round(clamp(number(n, 0), 0, SIZE * TILE) * 10) / 10;

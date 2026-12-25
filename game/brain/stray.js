@@ -11,11 +11,11 @@ export const STRAY = String.raw`// THE STRAY. A brain with no AI behind it. Copy
 // What this brain knows of each body: radius, running speed, how far its own blows reach,
 // and how dangerous it is.
 const BODY = {
-  hound: { r: 0.55, speed: 11.5, reach: 0.8, power: 0.9 },
-  brute: { r: 0.9, speed: 6.4, reach: 1.5, power: 1.7 },
+  hound: { r: 0.55, speed: 11.5, reach: 0.8, power: 1 },
+  brute: { r: 0.9, speed: 6.4, reach: 1.5, power: 1.4 },
   stalker: { r: 0.55, speed: 8.6, reach: 2.6, power: 1.2 },
   crawler: { r: 0.75, speed: 7.2, reach: 0.9, power: 1.2 },
-  wretch: { r: 0.45, speed: 8.2, reach: 1.0, power: 0.7 },
+  wretch: { r: 0.45, speed: 8.2, reach: 1.0, power: 0.8 },
 };
 // Weapons: how near to stand, how far they carry, how fast the shot flies (0: at once), how much it wants one.
 const GUN = {
@@ -29,6 +29,7 @@ const DRAIN = 48; // the Grinder's middle, both ways
 
 const SAY = {
   hunt: ["Fresh meat: NAME.", "I smell NAME.", "NAME is limping. Good.", "Going to take NAME apart.", "Nobody will miss NAME.", "NAME looks soft from here."],
+  charge: ["I see you, NAME.", "Guns do not frighten me, NAME.", "Reload slowly, NAME.", "Coming for the one with the gun."],
   flee: ["Not today.", "Need a dark corner and a corpse.", "I am leaking.", "Let NAME think I am finished.", "Run now. Bite later.", "Too many holes in me."],
   eat: ["Still warm.", "Waste nothing.", "Whose arm is this? Mine now.", "Chewing. Do not interrupt.", "This one died angry. Tastes of it."],
   arm: ["That KIND is mine.", "I want the KIND.", "Claws are for beggars. KIND."],
@@ -209,6 +210,53 @@ function shell(me, world) {
   return null;
 }
 
+// Who just shot this creature from afar: someone whose shot was going to pass close by.
+function shooter(me, world) {
+  let best = 0;
+  let least = 2.5;
+  for (const heard of world.noise) {
+    if (!heard.by || heard.by === me.id || world.tick - heard.tick > 12) continue;
+    const dx = heard.tx - heard.x;
+    const dy = heard.ty - heard.y;
+    const long = Math.max(0.1, Math.sqrt(dx * dx + dy * dy));
+    const along = ((me.x - heard.x) * dx + (me.y - heard.y) * dy) / long;
+    if (along < 0 || along > long + 2) continue;
+    const off = Math.abs((me.x - heard.x) * dy - (me.y - heard.y) * dx) / long;
+    if (off < least) {
+      least = off;
+      best = heard.by;
+    }
+  }
+  return best;
+}
+
+// Get something solid between this creature and a place: the nearest floor with a wall on that side.
+function cover(me, world, memory, x, y) {
+  if (world.tick >= memory.coverTick) {
+    memory.coverTick = world.tick + 30;
+    memory.coverX = 0;
+    for (let k = 0; k < 16 && !memory.coverX; k++) {
+      const far = k < 8 ? 5 : 9;
+      const px = me.x + Math.cos(k * 0.785) * far;
+      const py = me.y + Math.sin(k * 0.785) * far;
+      if (px < 4 || py < 4 || px > 92 || py > 92 || world.map.tiles[tileOf(px, py)] !== ".") continue;
+      const long = Math.max(1, dist(px, py, x, y));
+      for (const step of [1.6, 3.2]) {
+        if (world.map.tiles[tileOf(px + ((x - px) / long) * step, py + ((y - py) / long) * step)] === "#") {
+          memory.coverX = px;
+          memory.coverY = py;
+          break;
+        }
+      }
+    }
+  }
+  if (!memory.coverX) return false;
+  face(null);
+  if (dist(me.x, me.y, memory.coverX, memory.coverY) > 1) travel(me, world, memory, memory.coverX, memory.coverY);
+  else move(0, 0);
+  return true;
+}
+
 // How many others are busy striking near a creature: the more there are, the braver this one is.
 function pack(me, world, target) {
   let many = 0;
@@ -297,7 +345,7 @@ function turn(me, world, memory) {
     memory.quiet = tick + Math.floor(rand() * 200);
     memory.side = me.id % 2 ? 1 : -1;
     memory.kills = 0;
-    memory.wayTick = memory.stuckTick = memory.slip = memory.itemTick = memory.lookTick = memory.roamTick = memory.lostTick = memory.angry = memory.chaseTick = 0;
+    memory.wayTick = memory.stuckTick = memory.slip = memory.itemTick = memory.lookTick = memory.roamTick = memory.lostTick = memory.angry = memory.chaseTick = memory.shotTick = memory.shotBy = memory.coverTick = memory.coverX = memory.coverY = 0;
     memory.restTick = tick + 200;
     memory.roamX = memory.roamY = memory.stuckX = memory.stuckY = memory.wayX = memory.wayY = 0;
     memory.item = 0;
@@ -324,6 +372,19 @@ function turn(me, world, memory) {
   }
   if (held && GUN[held.kind].range && !held.ammo) held = null;
   const gun = held ? GUN[held.kind] : null;
+
+  // Shot from afar? Whoever did it matters more now than whoever is near.
+  if (me.hp < memory.wasHp - 1) {
+    const by = shooter(me, world);
+    if (by) {
+      if (by !== memory.shotBy) memory.coverTick = 0;
+      memory.shotBy = by;
+      memory.shotTick = tick + 100;
+      memory.target = by;
+      memory.lookTick = Math.max(memory.lookTick, tick + 40);
+      memory.itemTick = Math.max(memory.itemTick, tick + 2);
+    }
+  }
 
   // One turn looks at the creatures, another at what lies about.
   let target = null;
@@ -364,11 +425,33 @@ function turn(me, world, memory) {
 
   const away = dist(me.x, me.y, target.x, target.y);
   const seen = away < 45 && sees(target.x, target.y);
-  const level = Math.abs(target.z - me.z) < 1.2;
+  // Blades and fists reach up a ledge; teeth and claws do not.
+  const tall = me.body === "stalker" || me.body === "brute";
+  const level = Math.abs(target.z - me.z) < (tall && away < 4 ? 3.1 : 1.2);
 
   // Badly hurt and losing: get out of sight. Healed, or cornered: fight.
   if (me.hp < 60 && power(target) > power(me) * 0.9) memory.fleeing = true;
   if (me.hp > 75 || target.hp < me.hp - 15 || (away < 2.6 && BODY[target.body].speed > BODY[me.body].speed)) memory.fleeing = false;
+
+  // Under fire from someone too far to bite: shoot back, or charge while there is health for it, or hide.
+  if (tick < memory.shotTick && target.id === memory.shotBy && away > 6) {
+    memory.wasHp = me.hp;
+    memory.lastHp = me.hp;
+    memory.item = 0;
+    if (gun && gun.range > away && seen) return fight(me, world, memory, target, gun, slot);
+    attack("none");
+    if (me.hp < 45 || (away > 24 && me.hp < 80)) {
+      if (cover(me, world, memory, target.x, target.y)) return say(memory, tick, "flee", target.name);
+    }
+    face(null);
+    say(memory, tick, "charge", target.name);
+    if (!level || !seen || away > 14) return travel(me, world, memory, target.x, target.y);
+    // The last stretch in a zigzag: a straight line is a gift to a gun.
+    const lean = Math.floor(tick / 12) % 2 ? 0.7 : -0.7;
+    const ux = (target.x - me.x) / away;
+    const uy = (target.y - me.y) / away;
+    return steer(me, world, memory, ux - uy * lean, uy + ux * lean);
+  }
 
   const goods = memory.item ? dist(me.x, me.y, memory.itemX, memory.itemY) : 1e9;
   const safe = away > 9 || (!seen && away > 5);
@@ -426,7 +509,7 @@ function turn(me, world, memory) {
   if (seen) memory.lostTick = tick;
   if (me.hp < memory.wasHp - 2 && away < 9) memory.angry = tick + 24;
   memory.wasHp = me.hp;
-  const angry = tick < memory.angry;
+  const angry = tick < memory.angry || (tick < memory.shotTick && target.id === memory.shotBy);
   let edge = power(me) / power(target);
   if (target.body === "brute" || target.kills > 2) edge += 0.35 * Math.min(3, pack(me, world, target)); // gang up on the big ones
   const easy = target.state === 5 || target.state === 9 || target.state === 6;

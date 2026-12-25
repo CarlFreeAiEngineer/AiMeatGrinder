@@ -29,6 +29,10 @@ Metres and radians. `x` goes right and `y` goes down on the map; `z` is up. Angl
 
 A creature can step up 0.6 m and drop any distance; a drop of more than 4 m hurts. A **trap** is a tile that looks like `.` in the map everyone is sent, until it kills or maims someone; then the map everyone sees changes.
 
+The map is drawn from a small seed that anyone can work out from the map itself. Everything that must stay unknown comes from a separate secret of 256 bits, made in `game.js` when the server starts and given to `createWorld(seed, secret)`: where traps are, the machines' rhythms, which items come, the dice, and each brain's `rand` and `Math.random`. Each has its own stream of numbers (`secretStream` in `game/random.js`), so what a brain sees tells it nothing about what comes next. Tests and practice leave the secret out, and the same seed then gives the same fight.
+
+`game/exploits.json` lists the holes players found and used, `[{ name, by, what, kills, found, patched }]`, for the display to show. Each has a test in `tests/holes_test.js`.
+
 `movers` in each snapshot gives the present state of everything that moves: doors, lifts, crushers, saws, vents, the drain.
 
 `areas` is `[{ name, theme, x, y, w, h }]`, rectangles in tiles; where two overlap, the later one counts. `theme` is one of `iron`, `flesh`, `furnace`, `acid`, `bone`, `cold`, `drain`; the display draws any other word as the nearest of these.
@@ -61,7 +65,7 @@ It acts by calling functions; the last call of each kind counts, and the body ke
 | Call                     | What it does                                                                |
 | ------------------------ | --------------------------------------------------------------------------- |
 | `move(x, y)`             | Push that way, as a vector no longer than 1; `move(0, 0)` stops             |
-| `face(angle)`            | Turn toward an angle                                                        |
+| `face(angle)`            | Turn toward an angle; `face(null)` means look where you walk                |
 | `attack(kind, aim, far)` | `"main"`, `"off"`, `"bite"` or `"none"`; `aim` and `far` may be left out     |
 | `use(id)`                | Pick up, eat, or work a switch: that item, or the nearest if left out       |
 | `drop()`                 | Let go of what is held                                                      |
@@ -96,9 +100,9 @@ The display and an owner's AI use the same line, `<base>endlessmind/play` (a Web
 
 From the server:
 
-- `{ t: "hello", you, map, items, creatures, movers, wall, limits }` once. `creatures` are full: `{ id, name, owner, body, stray, x, y, z, a, hp, parts, energy, held, kills, born, thought, marks, path, state }`.
+- `{ t: "hello", k, you, map, items, creatures, movers, wall, limits }` once. `k` is the tick. `creatures` are full: `{ id, name, owner, body, stray, x, y, z, a, hp, parts, energy, held, kills, born, thought, marks, path, state }`.
 - `{ t: "s", k, c, m, i }` 10 times a second. `k` is the tick; `c` one row per living creature: `[id, x, y, z, a, state, hp]`, numbers rounded to 2 places, `state` one of `0` idle, `1` moving, `2` attacking main, `3` off, `4` bite, `5` eating, `6` surgery, `7` twitching, `8` falling, `9` stunned; `m` the movers that changed: `[index, value]`; `i`, when there is one, the items that moved: `[id, x, y, z]`.
-- `{ t: "e", list }` things that happened, each `{ e: "<its name>", ... }`: `spawn` (`c`, a full creature), `die` (`id, by, how, x, y, z`), `limb` (`id, part, x, y, z, vx, vy, vz, item`), `hit` (`id, by, part, dmg, x, y, z`), `shot` (`by, kind, x, y, z, tx, ty, tz`), `item` (`item`, a new or changed one in full, or `id` and `gone: true`), `parts` (`id, parts, energy, held`), `thought` (`id, text`), `marks` (`id, marks, path`), `map` (a trap shown: `i, tile, floor`), `surgery` (`id`), `noise` (`x, y, loud, kind`).
+- `{ t: "e", list }` things that happened, each `{ e: "<its name>", ... }`: `spawn` (`c`, a full creature), `die` (`id, by, how, x, y, z`, and `idle: true` when the dead one had not fought, so that nobody gets a kill), `limb` (`id, part, x, y, z, vx, vy, vz, item`), `hit` (`id, by, part, dmg, x, y, z`), `shot` (`by, kind, x, y, z, tx, ty, tz`), `item` (`item`, a new or changed one in full, or `id` and `gone: true`), `parts` (`id, parts, energy, held`), `thought` (`id, text`), `marks` (`id, marks, path`), `map` (a trap shown: `i, tile, floor`), `surgery` (`id`), `noise` (`x, y, loud, kind`).
 - `{ t: "source", of, code }`: the answer to `source`.
 - `{ t: "wall", wall }`: the all-time top list has changed.
 

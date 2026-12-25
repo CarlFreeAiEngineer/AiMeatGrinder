@@ -1,7 +1,9 @@
 // Makes one district of the machine from a seed. The bones are always the same, so that it is a place
 // and not noise: the Drain in the middle, two long halls beside it, a passage of crushers above and
 // below, four halls in the corners, and a vault behind a machine at each corner of the Drain. The seed
-// decides which hall is which, where the doors, cover, traps, chutes and items are, and every rhythm.
+// decides which hall is which, and where the doors, cover, chutes and item spots are. Anyone can work the
+// seed out from the map they are sent, so nothing hidden is decided here: this file only lists where a
+// trap could be and how fast each machine may run, and world.js chooses with its secret.
 //
 //      corner | passage | corner
 //      -------+---------+-------
@@ -25,10 +27,10 @@ export const DRAIN = { x: 48, y: 48, radius: 4 }; // the Grinder's middle and it
  * @typedef {{ kind: "lift", mover: number, low: number, high: number } | { kind: "switch", item: number, movers: number[] }} Link
  * @typedef {{ w: number, h: number, tiles: string, floor: number[], links: Link[], areas: Area[], chutes: { x: number, y: number }[] }} GameMap
  * What everyone is told. The rest of a district is for the rules only:
- * @typedef {{ kind: "trapdoor" | "bridge" | "spikes", tiles: number[], armed: boolean }} Trap
+ * @typedef {{ open: number[], bridges: number[][] }} Hideouts tiles that could hide a trapdoor or spikes, and stretches of bridge that could be false
  * @typedef {{ x: number, y: number, kinds: string[], every: number }} Pad where an item lies; `every` is how many ticks until the next
- * @typedef {{ period: number, phase: number }} Rhythm in ticks
- * @typedef {{ map: GameMap, movers: Mover[], rhythms: Rhythm[], traps: Trap[], pads: Pad[], switches: { x: number, y: number, movers: number[] }[] }} District
+ * @typedef {{ least: number, most: number }} Pace how long a machine's round may take, in ticks
+ * @typedef {{ map: GameMap, movers: Mover[], paces: Pace[], hideouts: Hideouts, pads: Pad[], switches: { x: number, y: number, movers: number[] }[] }} District
  */
 
 /** How high each kind of hall lies, and what it may be called. @type {Record<string, { level: number, names: string[] }>} */
@@ -54,23 +56,23 @@ export function makeDistrict(seed) {
   const kept = new Uint8Array(n); // ways in and out, which furniture must leave open
   /** @type {Mover[]} */
   const movers = [];
-  /** @type {Rhythm[]} */
-  const rhythms = [];
+  /** @type {Pace[]} */
+  const paces = [];
   /** @type {Link[]} */
   const links = [];
   /** @type {Area[]} */
   const areas = [];
-  /** @type {Trap[]} */
-  const traps = [];
+  /** @type {number[][]} */
+  const bridges = [];
   /** @type {Pad[]} */
   const pads = [];
   /** @type {District["switches"]} */
   const switches = [];
 
-  /** @param {Mover["kind"]} kind @param {number[]} at @param {number} period in ticks @param {number} [phase] */
-  function mover(kind, at, period, phase = Math.floor(rand() * period)) {
+  /** @param {Mover["kind"]} kind @param {number[]} at @param {number} least in ticks @param {number} [most] */
+  function mover(kind, at, least, most = least) {
     movers.push({ kind, tiles: at, v: 0 });
-    rhythms.push({ period, phase });
+    paces.push({ least, most });
     return movers.length - 1;
   }
 
@@ -117,7 +119,7 @@ export function makeDistrict(seed) {
       const middle = Math.floor((from + to) / 2);
       const strip = axis === "x" ? box(middle, across, 1, wide) : box(across, middle, wide, 1);
       for (const i of strip) tiles[i] = guard === "door" ? "D" : "C";
-      mover(guard, strip, guard === "door" ? 0 : 70 + Math.floor(rand() * 40));
+      guard === "door" ? mover(guard, strip, 1) : mover(guard, strip, 70, 110);
     };
     /** @param {string} name @param {string} theme @param {number} x @param {number} y @param {number} w @param {number} h */
     const area = (name, theme, x, y, w, h) => {
@@ -162,13 +164,12 @@ export function makeDistrict(seed) {
       f.carve(x, 7, 2, 6, 0);
       const strip = f.box(x, 7, 2, 2);
       for (const i of strip) tiles[i] = "C";
-      passageCrushers[which].push(mover("crusher", strip, 80 + Math.floor(rand() * 30)));
+      passageCrushers[which].push(mover("crusher", strip, 80, 110));
     }
     f.carve(22, 7, 4, 2, 0); // the booth between the corridors, open to both
     const saw = f.box(18, 9, 12, 1);
     for (const i of saw) if (tiles[i] === OPEN) tiles[i] = "S";
-    mover("saw", saw, 90 + Math.floor(rand() * 40));
-    traps.push({ kind: "trapdoor", tiles: f.box(below ? 24 : 22, 5, 1, 1), armed: false });
+    mover("saw", saw, 90, 130);
     switches.push({ ...f.spot(below ? 25 : 22, 7), movers: passageCrushers[which] });
   });
 
@@ -187,7 +188,7 @@ export function makeDistrict(seed) {
     f.carve(15, 16, 1, 1, 0);
     const mouth = f.at(15, 16);
     tiles[mouth] = corner % 3 === 0 ? "C" : "D";
-    mover(corner % 3 === 0 ? "crusher" : "door", [mouth], corner % 3 === 0 ? 64 : 0);
+    corner % 3 === 0 ? mover("crusher", [mouth], 64, 90) : mover("door", [mouth], 1);
     pads.push({ ...f.spot(14, 14), kinds: ["splice", "marrow"], every: 1200 });
     pads.push({ ...f.spot(15, 14), kinds: ["lance", "mortar"], every: 900 });
   });
@@ -196,7 +197,7 @@ export function makeDistrict(seed) {
   for (const i of middle.box(21, 21, 6, 6)) floor[i] = -0.5;
   const hole = middle.box(22, 22, 4, 4);
   for (const i of hole) (tiles[i] = "G"), (floor[i] = -1);
-  const drain = mover("drain", hole, 800);
+  const drain = mover("drain", hole, 900);
   const posts = rand() < 0.5;
   for (const [flipX, flipY] of quarters) {
     const f = frame(flipX, flipY);
@@ -207,7 +208,7 @@ export function makeDistrict(seed) {
     const f = frame(flip, flip);
     f.put(OPEN, 22, 16, 4, 2, 2);
     const strip = f.put("L", 26, 16, 1, 2, 0);
-    links.push({ kind: "lift", mover: mover("lift", strip, 0), low: 0, high: 2 });
+    links.push({ kind: "lift", mover: mover("lift", strip, 1), low: 0, high: 2 });
     pads.push({ ...f.spot(23, 16), kinds: ["nailgun", "scatter"], every: 500 });
   }
   switches.push({ ...middle.spot(16, 23), movers: [drain] });
@@ -219,29 +220,31 @@ export function makeDistrict(seed) {
       const base = level(theme);
       f.put("~", 7, 15, 2, 18, base - 0.5);
       f.put("~", 2, 23, 5, 2, base - 0.5);
+      // Three broad bridges and two narrow ones. Any single plank row may be false.
       for (const y of [17, 23, 29]) f.carve(7, y, 2, 2, base);
-      for (const y of [20, 26]) {
-        f.carve(7, y, 2, 1, base);
-        traps.push({ kind: "bridge", tiles: f.box(7, y, 2, 1), armed: false });
-      }
+      for (const y of [20, 26]) f.carve(7, y, 2, 1, base);
+      for (const y of [17, 18, 20, 23, 24, 26, 29, 30]) bridges.push(f.box(7, y, 2, 1));
       f.put(WALL, 10, 22, 2, 2);
       f.put(WALL, 4, 19, 1, 2);
       f.put(WALL, 4, 27, 1, 2);
       pads.push({ ...f.spot(2, 26), kinds: ["marrow", "ammo"], every: 600 });
       pads.push({ ...f.spot(11, 25), kinds: ["scatter", "cleaver"], every: 400 });
     } else {
-      // A gantry along the outer wall and one arm of it across the hall, 3 m up: a stair and a lift go up.
+      // A gantry along the outer wall and one arm of it across the hall, 3 m up, with a stair from each
+      // side and a lift. A saw runs along the wall, and long arms below reach whoever keeps to the edge.
       f.put(OPEN, 2, 15, 2, 18, 3);
       f.put(OPEN, 2, 22, 7, 2, 3);
-      for (let k = 0; k < 5; k++) f.put(OPEN, 4, 17 + k, 2, 1, 0.5 + k * 0.5);
-      const strip = f.put("L", 4, 27, 2, 1, 0);
-      links.push({ kind: "lift", mover: mover("lift", strip, 0), low: 0, high: 3 });
+      for (let k = 0; k < 5; k++) f.put(OPEN, 4, 17 + k, 2, 1, 0.5 + k * 0.5), f.put(OPEN, 4, 28 - k, 2, 1, 0.5 + k * 0.5);
+      const strip = f.put("L", 4, 30, 2, 1, 0);
+      links.push({ kind: "lift", mover: mover("lift", strip, 1), low: 0, high: 3 });
+      mover("saw", f.put("S", 2, 15, 1, 18), 130, 170);
       for (const [x, y] of [[8, 18], [10, 21], [8, 28], [11, 26]]) f.put(WALL, x, y, 1, pick(rand, [1, 2]));
       const saw = f.put("S", 10, 23, 1, 3);
-      if (saw.length > 1) mover("saw", saw, 60);
-      traps.push({ kind: "spikes", tiles: f.box(9, 25, 1, 1), armed: false });
-      pads.push({ ...f.spot(8, 22), kinds: ["lance", "nailgun"], every: 500 });
-      pads.push({ ...f.spot(2, 31), kinds: ["mortar", "ammo"], every: 700 });
+      if (saw.length > 1) mover("saw", saw, 60, 80);
+      // Nothing up there feeds a gun: what does lies on the floor.
+      pads.push({ ...f.spot(8, 22), kinds: ["splice", "cleaver"], every: 900 });
+      pads.push({ ...f.spot(11, 17), kinds: ["lance", "nailgun", "ammo"], every: 500 });
+      pads.push({ ...f.spot(8, 30), kinds: ["mortar", "ammo"], every: 700 });
       pads.push({ ...f.spot(7, 25), kinds: ["cleaver", "ammo"], every: 400 });
     }
   });
@@ -252,14 +255,14 @@ export function makeDistrict(seed) {
     if (theme === "furnace") {
       for (const [x, y] of [[7, 8], [3, 8]]) f.put(WALL, x, y, 2, 2);
       const banks = [f.put("F", 9, 3, 2, 1), f.put("F", 8, 7, 2, 1), f.put("F", 5, 8, 2, 2), f.put("F", 9, 9, 1, 2)].filter((bank) => bank.length);
-      const vents = banks.map((bank, k) => mover("vent", bank, 110, k * 27));
+      const vents = banks.map((bank) => mover("vent", bank, 100, 125));
       switches.push({ ...f.spot(2, 5), movers: vents });
       pads.push({ ...f.spot(6, 11), kinds: ["mortar", "scatter"], every: 500 });
     } else if (theme === "flesh") {
-      for (const y of [3, 8]) mover("saw", f.put("S", 2, y, 11, 1), 90 + Math.floor(rand() * 40));
+      for (const y of [3, 8]) mover("saw", f.put("S", 2, y, 11, 1), 90, 130);
       for (const [x, y] of [[5, 6], [9, 10], [3, 10], [9, 6]]) f.put(WALL, x, y, 1, 1);
       const press = f.put("C", 7, 5, 1, 2);
-      if (press.length) mover("crusher", press, 75);
+      if (press.length) mover("crusher", press, 70, 95);
       pads.push({ ...f.spot(2, 11), kinds: ["cleaver"], every: 300 });
       pads.push({ ...f.spot(11, 11), kinds: ["cleaver", "marrow"], every: 500 });
     } else if (theme === "bone") {
@@ -271,12 +274,10 @@ export function makeDistrict(seed) {
       f.put(WALL, 7, 7, 1, 2);
       f.put(WALL, 10, 3, 1, 1);
       f.put(WALL, 4, 8, 1, 1);
-      traps.push({ kind: "spikes", tiles: f.box(9, 9, 1, 1), armed: false }, { kind: "spikes", tiles: f.box(8, 5, 1, 1), armed: false });
       pads.push({ ...f.spot(8, 8), kinds: ["marrow", "splice"], every: 700 });
       pads.push({ ...f.spot(2, 3), kinds: ["nailgun", "ammo"], every: 400 });
     } else {
       for (const [x, y, w, h] of [[3, 7, 4, 1], [9, 7, 3, 1], [7, 10, 2, 1], [8, 2, 1, 2], [2, 10, 1, 1]]) f.put(WALL, x, y, w, h);
-      traps.push({ kind: "trapdoor", tiles: f.box(8, 8, 1, 1), armed: false }, { kind: "trapdoor", tiles: f.box(4, 9, 1, 1), armed: false });
       pads.push({ ...f.spot(10, 8), kinds: ["nailgun", "lance"], every: 400 });
       pads.push({ ...f.spot(3, 3), kinds: ["ammo"], every: 300 });
       pads.push({ ...f.spot(11, 11), kinds: ["marrow", "ammo"], every: 600 });
@@ -297,21 +298,32 @@ export function makeDistrict(seed) {
       const ty = y + Math.floor(rand() * h);
       const i = ty * SIZE + tx;
       const spot = { x: (tx + 0.5) * TILE, y: (ty + 0.5) * TILE };
-      const plain = [i, i - 1, i + 1, i - SIZE, i + SIZE].every((j) => tiles[j] === OPEN) && !traps.some((trap) => trap.tiles.includes(i));
+      const plain = [i, i - 1, i + 1, i - SIZE, i + SIZE].every((j) => tiles[j] === OPEN) ;
       if (!plain || chutes.some((other) => Math.hypot(other.x - spot.x, other.y - spot.y) < 9)) continue;
       chutes.push(spot);
       left--;
     }
   }
 
-  // About two traps in three are armed. The others are spares: see world.js.
-  shuffled(rand, traps).slice(0, Math.ceil(traps.length * 0.6)).forEach((trap) => (trap.armed = true));
+  // A trap may hide under any plain tile with open, level floor all round it, so that there is always a
+  // way past it and never a way to know: that is most of the floor there is to walk on.
+  const taken = new Set([...chutes, ...pads, ...switches].map((p) => Math.floor(p.y / TILE) * SIZE + Math.floor(p.x / TILE)));
+  /** @type {number[]} */
+  const open = [];
+  for (let i = SIZE; i < n - SIZE; i++) {
+    const x = ((i % SIZE) + 0.5) * TILE;
+    const y = (Math.floor(i / SIZE) + 0.5) * TILE;
+    if (tiles[i] !== OPEN || taken.has(i) || Math.hypot(x - DRAIN.x, y - DRAIN.y) < 14) continue;
+    const round = [-SIZE - 1, -SIZE, -SIZE + 1, -1, 1, SIZE - 1, SIZE, SIZE + 1];
+    if (round.every((d) => tiles[i + d] === OPEN && Math.abs(floor[i + d] - floor[i]) <= 0.5)) open.push(i);
+  }
+
   const plain = (/** @type {{ x: number, y: number }} */ p) => tiles[Math.floor(p.y / TILE) * SIZE + Math.floor(p.x / TILE)] === OPEN;
   return {
     map: { w: SIZE, h: SIZE, tiles: tiles.join(""), floor, links, areas, chutes },
     movers,
-    rhythms,
-    traps,
+    paces,
+    hideouts: { open, bridges },
     pads: pads.filter(plain),
     switches: switches.filter(plain),
   };

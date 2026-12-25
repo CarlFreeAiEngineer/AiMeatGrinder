@@ -30,14 +30,14 @@ export const REACH_USE = 1.8; // how near an item must be to use it, beyond the 
 export const BODIES = {
   hound: {
     radius: 0.55, height: 1.1, mass: 60, speed: 11.5, accel: 60, turn: 10, food: 45, move: 0.6,
-    head: 75, body: 155, arm: 0, leg: 35, legs: 4, grip: 1, shaky: 1, hands: false,
-    main: { how: "pounce", dmg: 23, cool: 34, wind: 5, knock: 7, energy: 1.6, reach: 0.9, arc: 0.9, dash: 17 },
+    head: 90, body: 190, arm: 0, leg: 45, legs: 4, grip: 1, shaky: 1, hands: false,
+    main: { how: "pounce", dmg: 27, cool: 34, wind: 5, knock: 7, energy: 1.6, reach: 0.9, arc: 0.9, dash: 17 },
     off: { how: "claws", dmg: 9, cool: 9, wind: 2, knock: 1.5, energy: 0.3, reach: 0.9, arc: 0.8 },
-    bite: { how: "bite", dmg: 16, cool: 10, wind: 2, knock: 1.5, energy: 0.35, reach: 0.8, arc: 0.6, limbs: 1.4 },
+    bite: { how: "bite", dmg: 18, cool: 10, wind: 2, knock: 1.5, energy: 0.35, reach: 0.8, arc: 0.6, limbs: 1.4 },
   },
   brute: {
-    radius: 0.9, height: 2.9, mass: 260, speed: 6.4, accel: 24, turn: 4.5, food: 110, move: 0.75,
-    head: 150, body: 350, arm: 125, leg: 105, legs: 2, grip: 0.45, shaky: 1.7, hands: true,
+    radius: 0.9, height: 2.9, mass: 260, speed: 6.4, accel: 24, turn: 4.5, food: 110, move: 1,
+    head: 115, body: 265, arm: 110, leg: 105, legs: 2, grip: 0.45, shaky: 1.7, hands: true,
     main: { how: "fist", dmg: 25, cool: 30, wind: 7, knock: 14, energy: 1.2, reach: 1.5, arc: 0.8 },
     off: { how: "fist", dmg: 25, cool: 30, wind: 7, knock: 14, energy: 1.2, reach: 1.5, arc: 0.8 },
     bite: { how: "bite", dmg: 18, cool: 18, wind: 3, knock: 2, energy: 0.6, reach: 0.7, arc: 0.5 },
@@ -51,14 +51,14 @@ export const BODIES = {
   },
   crawler: {
     radius: 0.75, height: 0.8, mass: 150, speed: 7.2, accel: 34, turn: 5, food: 70, move: 0.4,
-    head: 100, body: 195, arm: 0, leg: 35, legs: 6, grip: 0.4, armour: 0.5, shaky: 1, hands: false,
-    main: { how: "pincer", dmg: 18, cool: 14, wind: 3, knock: 2, energy: 0.5, reach: 0.9, arc: 0.8, limbs: 1.8 },
-    off: { how: "spit", dmg: 13, cool: 22, wind: 3, knock: 3, energy: 1.2, speed: 22, range: 16, spread: 0.05, loud: 8 },
+    head: 110, body: 225, arm: 0, leg: 35, legs: 6, grip: 0.4, armour: 0.5, shaky: 1, hands: false,
+    main: { how: "pincer", dmg: 20, cool: 14, wind: 3, knock: 2, energy: 0.5, reach: 0.9, arc: 0.8, limbs: 1.8 },
+    off: { how: "spit", dmg: 15, cool: 22, wind: 3, knock: 3, energy: 1.2, speed: 22, range: 16, spread: 0.05, loud: 8 },
     bite: { how: "bite", dmg: 13, cool: 12, wind: 2, knock: 1, energy: 0.35, reach: 0.7, arc: 0.6 },
   },
   wretch: {
     radius: 0.45, height: 1.8, mass: 75, speed: 8.2, accel: 45, turn: 9, food: 50, move: 0.45,
-    head: 65, body: 155, arm: 60, leg: 60, legs: 2, grip: 1, shaky: 0.6, hands: true,
+    head: 75, body: 165, arm: 60, leg: 60, legs: 2, grip: 1, shaky: 0.6, hands: true,
     main: { how: "claws", dmg: 9, cool: 9, wind: 2, knock: 3, energy: 0.3, reach: 1, arc: 0.8 },
     off: { how: "claws", dmg: 9, cool: 9, wind: 2, knock: 3, energy: 0.3, reach: 1, arc: 0.8 },
     bite: { how: "bite", dmg: 8, cool: 10, wind: 2, knock: 1, energy: 0.25, reach: 0.6, arc: 0.6 },
@@ -85,9 +85,9 @@ export const ANYWHERE = {
   none: [["head", 0.15], ["body", 0.6], ["legs", 0.25]],
 };
 
-export const ENERGY = { rest: 0.12, steps: 2000, buyMost: 4000, starve: 3 }; // a second at rest; steps for 1; most steps bought a turn; health lost a second at 0
+export const ENERGY = { rest: 0.12, steps: 2000, buyMost: 4000, starve: 3, pull: 12 }; // a second at rest; steps for 1; most steps bought a turn; health lost a second at 0; what a switch costs to pull
 export const KNIT = { after: 5 * RATE, heal: 7, energy: 0.8 }; // left alone for `after`, a body mends itself: health and energy a second
-export const EAT = { rate: 1.6, energy: 1, heal: 2 }; // food a tick, and what each unit of it gives
+export const EAT = { rate: 1.6, energy: 1, heal: 2, after: RATE }; // no meal starts until `after` a blow struck or taken; food a tick, and what each unit of it gives
 export const FOOD = { head: 8, armL: 12, armR: 12, legs: 12 }; // in a loose part
 export const MARROW = { energy: 60, heal: 60 };
 export const ROT = { corpse: 45 * RATE, part: 25 * RATE, weapon: 60 * RATE }; // how long things lie about
@@ -100,6 +100,8 @@ export const HAZARD = {
   fallFrom: 4, fallEach: 14, // falls beyond this many metres hurt this much a metre
   trapOpen: 10 * 60 * RATE, // a trap that was found is mended, and another armed, after this long
 };
-export const PULL = { near: 14, rim: 5, surge: 9, inside: 16, every: 45 * RATE, lasts: 5 * RATE, dead: 2.9 }; // the Drain
+export const TRAPS = { trapdoor: 3, spikes: 8, bridge: 3 }; // how many of each are hidden at a time
+export const WORTHY = { others: 60, killer: 120 }; // the blood a fighter must have drawn for its death to count as a kill
+export const PULL = { near: 14, rim: 5, surge: 9, inside: 16, lasts: 5 * RATE, dead: 2.9 }; // the Drain
 export const SHOVE = { knock: 3, lasts: 3 * RATE }; // a push this hard makes what the machine does next, for this long, yours
-export const SWITCH = 8 * RATE; // how long a switch rests after use
+export const SWITCH = 30 * RATE; // how long a switch rests after use

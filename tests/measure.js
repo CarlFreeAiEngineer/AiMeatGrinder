@@ -1,6 +1,8 @@
 // Runs the machine full of Strays with nobody watching, and prints how lively and how fair it is.
 //
 //   deno run -A tests/measure.js [minutes] [seed]
+//
+// Without a seed it runs seeds 1 to 4 at the same time and prints them together.
 
 import { STRAY } from "../game/brain/stray.js";
 import { mind, program, think } from "../game/minds.js";
@@ -8,6 +10,17 @@ import { BODIES, RATE } from "../game/tables.js";
 import { createWorld, publish, snapshot, spawn, step, STATE } from "../game/world.js";
 
 const minutes = Number(Deno.args[0] ?? 10);
+if (!Deno.args[1]) {
+  const runs = await Promise.all([1, 2, 3, 4].map((n) => new Deno.Command(Deno.execPath(), { args: ["run", "-A", "--no-config", import.meta.url, String(minutes), String(n)], stderr: "inherit" }).output()));
+  const texts = runs.map((run) => new TextDecoder().decode(run.stdout));
+  console.log(texts.join("\n"));
+  console.log("All together        kills a life, kills a minute lived, seconds a life");
+  for (const name of Object.keys(BODIES)) {
+    const all = texts.map((text) => JSON.parse(text.split("BODIES ")[1])[name]).reduce((a, b) => a.map((/** @type {number} */ n, /** @type {number} */ i) => n + b[i]));
+    console.log(`${name.padEnd(20)}${(all[0] / all[1]).toFixed(2)}, ${((all[0] * 120) / all[2]).toFixed(2)}, ${(all[2] / 2 / all[1]).toFixed(0)}`);
+  }
+  Deno.exit(runs.some((run) => !run.success) ? 1 : 0);
+}
 const seed = Number(Deno.args[1] ?? 1);
 const CREATURES = 50;
 const MACHINES = ["grinder", "crusher", "saw", "fire", "acid", "door", "trapdoor", "spikes", "fall"];
@@ -106,3 +119,4 @@ console.log(`brains              ${(steps / turns).toFixed(0)} steps a turn, lat
 console.log(`line                ${(bytes / minutes / 60 / 1024).toFixed(1)} KB a second to each watcher`);
 console.log(`processor           ${percent(busy / 1000, minutes * 60)} of one: rules ${percent(worldMs / 1000, minutes * 60)}, brains and news ${percent(mindMs / 1000, minutes * 60)}; worst tick ${worst.toFixed(1)} ms`);
 console.log(`memory              ${(Deno.memoryUsage().heapUsed / 1e6).toFixed(0)} MB`);
+console.log("BODIES " + JSON.stringify(Object.fromEntries(bodies.map((b) => [b, [killsBy[b] ?? 0, deathsBy[b] ?? 0, livedTicks[b] ?? 0]]))));

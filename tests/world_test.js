@@ -29,13 +29,18 @@ Deno.test("the same seed makes the same district, and every open tile reaches ev
   assert(JSON.stringify(makeDistrict(5)) === JSON.stringify(makeDistrict(5)), "same seed, same map");
   assert(makeDistrict(5).map.tiles !== makeDistrict(6).map.tiles, "another seed, another map");
   for (let seed = 0; seed < 150; seed++) {
-    const { map, movers, traps, pads } = makeDistrict(seed);
+    const { map, movers, pads, hideouts } = makeDistrict(seed);
     const start = 24 + 18 * SIZE;
     const main = connected(map.tiles, map.floor, map.links, movers, start);
     // Also with every trap sprung.
+    const { trapAt } = createWorld(seed);
     const sprung = [...map.tiles];
     const floor = [...map.floor];
-    for (const trap of traps) for (const i of trap.tiles) if (trap.kind !== "spikes") (sprung[i] = trap.kind === "trapdoor" ? "G" : "~"), (floor[i] -= trap.kind === "bridge" ? 0.5 : 6);
+    trapAt.forEach((trap, i) => {
+      if (!trap || trap.kind === "spikes") return;
+      sprung[i] = trap.kind === "trapdoor" ? "G" : "~";
+      floor[i] -= trap.kind === "bridge" ? 0.5 : 6;
+    });
     const after = connected(sprung, floor, map.links, movers, start);
     let open = 0;
     for (let i = 0; i < map.tiles.length; i++) {
@@ -45,7 +50,7 @@ Deno.test("the same seed makes the same district, and every open tile reaches ev
       assert(after[i] || sprung[i] === "G", `seed ${seed}, tile ${i} is cut off once the traps are sprung`);
     }
     assert(open > 1200, "room to fight");
-    assert(map.areas.length >= 6 && map.chutes.length >= 10 && pads.length >= 15 && traps.some((trap) => trap.armed), "areas, chutes, items and traps");
+    assert(map.areas.length >= 6 && map.chutes.length >= 10 && pads.length >= 15 && trapAt.filter((trap) => trap).length >= 10 && hideouts.open.length > 200, "areas, chutes, items and traps");
     assert(map.tiles.length === SIZE * SIZE && map.floor.length === SIZE * SIZE, "a value for every tile");
   }
 });
@@ -91,6 +96,7 @@ Deno.test("the same seed and the same calls give the same fight", () => {
 Deno.test("a shove into the Grinder is the shover's kill", () => {
   const world = createWorld(1);
   const victim = stand(world, "wretch", DRAIN.x - 7.5, DRAIN.y);
+  victim.stray = true; // a kill always counts on a Stray
   const brute = stand(world, "brute", DRAIN.x - 9.4, DRAIN.y);
   brute.a = 0;
   const able = calls(world, brute);
@@ -120,8 +126,7 @@ Deno.test("a crusher kills what is under it", () => {
 
 Deno.test("a trap is told of only once it goes off, and is mended later", () => {
   const world = createWorld(4);
-  const t = world.traps.findIndex((trap) => trap.armed && trap.kind === "trapdoor");
-  const i = world.traps[t].tiles[0];
+  const i = world.trapAt.findIndex((trap) => trap?.kind === "trapdoor");
   assert(!JSON.stringify(view(world)).includes("trap"), "nothing in the picture gives it away");
   assert(world.map.tiles[i] === ".", "it looks like floor");
   const c = stand(world, "wretch", (i % SIZE) * 2 + 1, Math.floor(i / SIZE) * 2 + 1);
@@ -130,6 +135,7 @@ Deno.test("a trap is told of only once it goes off, and is mended later", () => 
   assert(world.map.tiles[i] === "G" && world.events.some((e) => e.e === "map" && e.i === i), "and everyone is told");
   for (let k = 0; k < HAZARD.trapOpen + 60; k++) step(world);
   assert(world.map.tiles[i] === ".", "it is floor again");
+  assert(world.trapAt.some((trap) => trap?.kind === "trapdoor"), "and another is hidden somewhere");
 });
 
 Deno.test("parts come off, drop what they held, and can be eaten", () => {
@@ -150,7 +156,8 @@ Deno.test("parts come off, drop what they held, and can be eaten", () => {
   assert(kinds.includes("cleaver") && kinds.includes("part"), "both lie on the floor");
   const part = /** @type {any} */ ([...world.items.values()].find((item) => item.view.kind === "part"));
   able.attack.fn(["none"]);
-  Object.assign(eater, { x: part.x, y: part.y, z: part.z, eats: 0 });
+  // Nobody eats within a second of a blow.
+  for (let t = 0; t < 21; t++) Object.assign(eater, { x: part.x, y: part.y, z: part.z }), step(world);
   able.use.fn([part.view.id]);
   const before = eater.energy;
   for (let t = 0; t < 20; t++) step(world);

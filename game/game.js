@@ -52,9 +52,11 @@ const FEATS = [
 
 /** Everything the server remembers between calls. */
 function fresh() {
-  const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+  const [seed, life] = crypto.getRandomValues(new Uint32Array(2));
+  // Traps, rhythms and dice come from this and not from the seed, which the map gives away.
+  const secret = crypto.getRandomValues(new Uint32Array(8));
   return {
-    world: createWorld(seed),
+    world: createWorld(seed, secret),
     /** By creature. @type {Map<number, Mind>} */
     minds: new Map(),
     /** Living fighters by `who`. @type {Map<string, Fighter>} */
@@ -73,7 +75,7 @@ function fresh() {
     ticking: false,
     clock: 0, // when the last tick was due
     emptySince: 0,
-    life: seed.toString(36), // names this run of the server, to tell one life from another on the wall
+    life: life.toString(36), // names this run of the server, to tell one life from another on the wall
     stray: program(STRAY),
   };
 }
@@ -320,7 +322,7 @@ function order(game, player, asked) {
 /** The first message to anyone who connects: all there is to see, cut to what one message may hold. @param {Player} player */
 function hello(player) {
   const { tick: _, noise: __, ...picture } = state.picture;
-  const message = { t: "hello", you: state.fighters.get(player.who)?.id ?? null, ...picture, wall: wallView(), limits: LIMITS };
+  const message = { t: "hello", k: state.picture.tick, you: state.fighters.get(player.who)?.id ?? null, ...picture, wall: wallView(), limits: LIMITS };
   /** @type {string[]} */
   const spare = ["path", "marks", "thought"];
   while (spare.length && JSON.stringify(message).length > MAX_HELLO) {

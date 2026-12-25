@@ -44,7 +44,7 @@ export function mind(world, creature, code, memory) {
       },
     },
   };
-  mine.brain = new Brain(code, { calls: able, memory: memory ?? {}, seed: creature.id * 31 + world.tick, limit: BRAIN_BYTES });
+  mine.brain = new Brain(code, { calls: able, memory: memory ?? {}, seed: Math.floor(world.brains() * 4294967296), limit: BRAIN_BYTES });
   return mine;
 }
 
