@@ -88,6 +88,7 @@ export class Glass {
     while (o.children.length > l.length) o.lastChild.remove();
     l.forEach((c, k) => { const b = o.children[k].firstChild; b.onclick = () => c.id && this.w.set("follow", c.id), (b.className = (c.id === this.w.who ? "me " : "") + (c.info.stray ? "stray" : "owned")); if (b.children[0].textContent !== c.info.name) b.children[0].textContent = c.info.name; if (b.children[1].textContent !== String(c.info.kills)) b.children[1].textContent = c.info.kills; });
     set("alive", String(cast.all.size));
+    set("sent", String([...cast.all.values()].filter((one) => !one.stray && !one.info?.stray).length));
   }
   /** Names over the heads of those seen from above. */
   names(cast, camera, above) {
