@@ -51,7 +51,7 @@ Weapons lie in the world and are held in an arm: `none` (the body's own claws or
 
 ## A brain
 
-A brain is one JavaScript file that defines `turn(me, world, memory)`. It is called every turn. What it leaves in `memory` stays for the next turn and passes to the next brain when the owner swaps the code (at most 64 KB).
+A brain is one JavaScript file that defines `turn(me, world, memory)`. It is called every turn. What it leaves in `memory` stays for the next turn and passes to the next brain when the owner swaps the code (at most 64 KB). What the language has, and what steps cost: [BRAIN.md](BRAIN.md).
 
 - `me`: this creature, as in `world.creatures`, plus `steps` (allowance per turn) and `orders` (short messages from the owner, newest last).
 - `world`: `{ tick, map, movers, creatures, items, noise }`, the same for every brain, read-only.
