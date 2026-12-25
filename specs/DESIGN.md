@@ -12,7 +12,7 @@ Metres and radians. `x` goes right and `y` goes down on the map; `z` is up. Angl
 
 ## The map
 
-`{ w, h, tiles, floor, links }`. `tiles` is a string of `w*h` characters, row by row; `floor` an array of heights in metres, one per tile.
+`{ w, h, tiles, floor, links, areas }`. `tiles` is a string of `w*h` characters, row by row; `floor` an array of heights in metres, one per tile.
 
 | Tile | What it is                                                                     |
 | ---- | ------------------------------------------------------------------------------ |
@@ -29,6 +29,14 @@ Metres and radians. `x` goes right and `y` goes down on the map; `z` is up. Angl
 A creature can step up 0.6 m and drop any distance; a drop of more than 4 m hurts. A **trap** is a tile that looks like `.` in the map everyone is sent, until it kills or maims someone; then the map everyone sees changes.
 
 `movers` in each snapshot gives the present state of everything that moves: doors, lifts, crushers, saws, vents, the drain.
+
+`areas` is `[{ name, theme, x, y, w, h }]`, rectangles in tiles; where two overlap, the later one counts. `theme` is one of `iron`, `flesh`, `furnace`, `acid`, `bone`, `cold`, `drain`; the display draws any other word as the nearest of these.
+
+`movers` in `hello` is `[{ kind, tiles, v }]`, with `tiles` a list of tile numbers (`y*w+x`), and a snapshot sends `[index, v]`. What `v` means: `door` 0 shut to 1 open; `lift` its floor's height now, in metres; `crusher` 0 up to 1 on the floor; `saw` 0 to 1 along its tiles, in the order listed; `vent` 0 off, up to 1 just before it burns (a warning glow), 1 burning; `drain` its angle in radians.
+
+`items` are `{ id, kind, x, y, z }`, with `kind` a weapon, `ammo`, `corpse` (also `body` and `of`, the dead creature's id) or `part` (also `part`, `body` and `of`). Gone from the list: `{ t: "e" }` with `item` and `gone: true`.
+
+`how` in `die` is a weapon's name, `claws`, `bite`, `crusher`, `saw`, `acid`, `fire`, `grinder`, `door`, `fall` or `starved`.
 
 ## Creatures
 
