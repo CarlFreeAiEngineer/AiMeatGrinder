@@ -212,7 +212,7 @@ function connect() {
         if (event.e === "spawn") names.set(event.c.id, `${event.c.name}, a ${event.c.body}`);
         if (alive === null || (event.id !== alive && event.by !== alive)) continue;
         if (event.e === "hit" || event.e === "limb" || event.e === "die") await keep(event);
-        if (event.e === "die" && event.by === alive) console.log(`KILL: ${called(event.id)}, by ${event.how}`);
+        if (event.e === "die" && event.by === alive) console.log(event.idle ? `No credit for ${called(event.id)}: it had done no harm` : `KILL: ${called(event.id)}, by ${event.how}`);
         if (event.e === "limb" && event.id === alive) console.log(`You lost: ${event.part}`);
       }
     }
