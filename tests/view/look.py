@@ -29,12 +29,45 @@ def serve() -> int:
     return s.server_address[1]
 
 
+def slow_line(target: str, mbit: float, delay: float = 0.04) -> int:
+    """A line of so many Mbit a second in front of a server, shared by everything the page asks for."""
+    import socket
+    host, port = target.split("//")[1].split("/")[0].split(":")
+    lock, free = threading.Lock(), [0.0]
+    s = socket.create_server(("127.0.0.1", 0))
+
+    def pipe(a, b, slow):
+        try:
+            while data := a.recv(8192):
+                if slow:
+                    with lock:
+                        free[0] = max(free[0], time.monotonic()) + len(data) * 8 / (mbit * 1e6)
+                        until = free[0]
+                    time.sleep(max(0, until - time.monotonic()))
+                else: time.sleep(delay)  # there and back, taken on the way there
+                b.sendall(data)
+        except OSError: pass
+        finally:
+            for q in (a, b):
+                try: q.shutdown(socket.SHUT_RDWR)
+                except OSError: pass
+
+    def accept():
+        while True:
+            a, _ = s.accept()
+            b = socket.create_connection((host, int(port)))
+            threading.Thread(target=pipe, args=(b, a, True), daemon=True).start(), threading.Thread(target=pipe, args=(a, b, False), daemon=True).start()
+    threading.Thread(target=accept, daemon=True).start()
+    return s.getsockname()[1]
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--url"), p.add_argument("--size", default="1440x900"), p.add_argument("--phone", action="store_true"), p.add_argument("--q", default="")
-    p.add_argument("--uncap", action="store_true", help="draw as fast as it can, to measure"), p.add_argument("--query", default=""), p.add_argument("steps", nargs="*")
+    p.add_argument("--uncap", action="store_true", help="draw as fast as it can, to measure"), p.add_argument("--slow", type=float, help="with --url: over a line of so many Mbit a second"), p.add_argument("--query", default=""), p.add_argument("steps", nargs="*")
     a = p.parse_args()
     w, h = map(int, a.size.split("x"))
+    if a.slow: a.url = f"http://localhost:{slow_line(a.url or f'http://127.0.0.1:{serve()}/', a.slow)}/"
     base = a.url or f"http://127.0.0.1:{serve()}/game/index.html?fake"
     url = base + ("&" if "?" in base else "?") + "test" + (f"&q={a.q}" if a.q else "") + (f"&{a.query}" if a.query else "")
     with sync_playwright() as pw:
@@ -49,7 +82,8 @@ def main() -> None:
         page.on("console", heard)
         page.on("pageerror", lambda e: print("PAGE ERROR", str(e)[:1500], (e.stack or "")[:600]))
         t = time.time()
-        page.goto(url)
+        page.goto(url, wait_until="commit")
+        if a.slow: page.wait_for_timeout(900), SHOTS.mkdir(exist_ok=True), page.screenshot(path=str(SHOTS / "loading.jpg"), type="jpeg", quality=88)
         try:
             page.wait_for_function("globalThis.grinder?.ready", timeout=60000)
             print(f"ready in {time.time() - t:.1f} s")

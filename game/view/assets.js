@@ -2,10 +2,12 @@
 import * as THREE from "./lib/three.js";
 import { LAYERS, noise } from "./mesh.js";
 
-/** Stack the materials into two textures with one layer each. */
+/**
+ * Stack the materials into two textures with one layer each. The first picture is made from two small sheets
+ * that hold every material; `sharpen` then puts the full pictures in, one by one, while the game already runs.
+ */
 export async function materials(renderer, size, onStep) {
-  const gl = renderer.getContext();
-  const levels = Math.log2(size) + 1;
+  const gl = renderer.getContext(), levels = Math.log2(size) + 1, cell = 256;
   const aniso = gl.getExtension("EXT_texture_filter_anisotropic");
   const make = (format) => {
     const t = gl.createTexture();
@@ -18,20 +20,42 @@ export async function materials(renderer, size, onStep) {
     if (aniso) gl.texParameterf(gl.TEXTURE_2D_ARRAY, aniso.TEXTURE_MAX_ANISOTROPY_EXT, size > 512 ? 6 : 2);
     return t;
   };
-  const colour = make(gl.SRGB8_ALPHA8), slope = make(gl.RGBA8);
+  const raw = { c: make(gl.SRGB8_ALPHA8), n: make(gl.RGBA8) };
   renderer.resetState();
-  let done = 0;
-  await Promise.all(LAYERS.flatMap((name, layer) => [["c", colour], ["n", slope]].map(async ([k, tex]) => {
-    const blob = await (await fetch(new URL(`./tex/${name}.${k}.webp`, import.meta.url))).blob();
-    const pic = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none", ...(size !== 1024 ? { resizeWidth: size, resizeHeight: size, resizeQuality: "medium" } : {}) });
+  const how = { colorSpaceConversion: "none", premultiplyAlpha: "none" };
+  const load = async (name) => { const r = await fetch(new URL(`./tex/${name}.webp`, import.meta.url)); if (!r.ok) throw new Error(name); return r.blob(); };
+  const put = (tex, level, layer, pic) => {
     gl.activeTexture(gl.TEXTURE0), gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false), gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false), gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4), gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, size, size, 1, gl.RGBA, gl.UNSIGNED_BYTE, pic);
-    pic.close(), renderer.resetState(), onStep?.(++done / (LAYERS.length * 2));
-  })));
-  for (const t of [colour, slope]) gl.activeTexture(gl.TEXTURE0), gl.bindTexture(gl.TEXTURE_2D_ARRAY, t), gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, layer, pic.width, pic.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, pic);
+    pic.close(), renderer.resetState();
+  };
+  await Promise.all(["c", "n"].map(async (k) => {
+    const sheet = await createImageBitmap(await load(`all${cell}.${k}`), how); onStep?.();
+    await Promise.all(LAYERS.map(async (_, layer) => put(raw[k], 0, layer, await createImageBitmap(sheet, (layer % 5) * cell, Math.floor(layer / 5) * cell, cell, cell, { ...how, resizeWidth: size, resizeHeight: size, resizeQuality: "medium" }))));
+    sheet.close(), onStep?.();
+  }));
+  for (const t of [raw.c, raw.n]) gl.activeTexture(gl.TEXTURE0), gl.bindTexture(gl.TEXTURE_2D_ARRAY, t), gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
   renderer.resetState();
-  return [colour, slope].map((t) => wrap(renderer, t, new THREE.DataArrayTexture(null, size, size, LAYERS.length)));
+  const pause = () => new Promise((ok) => requestAnimationFrame(ok));
+  /** Put one picture in, a strip a frame, so that no frame is late. `sizes` holds its points at every size, largest first. */
+  const pour = async (tex, layer, sizes) => {
+    for (const [level, px] of sizes.entries()) {
+      const w = size >> level, rows = Math.max(1, Math.min(w, Math.floor(196608 / w)));
+      for (let y = 0; y < w; y += rows) {
+        gl.activeTexture(gl.TEXTURE0), gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false), gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false), gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, y, layer, w, Math.min(rows, w - y), 1, gl.RGBA, gl.UNSIGNED_BYTE, px.subarray(y * w * 4)), renderer.resetState();
+        if (w > 128) await pause();
+      }
+    }
+  };
+  /** The full pictures. `read(name, cells)` has the worker fetch and unpack one, and cut a sheet into its materials. */
+  const sharpen = async (read) => {
+    if (size === 512) { for (const k of ["c", "n"]) for (let layer = 0; layer < LAYERS.length; layer++) { const p = await read(`all512.${k}`, layer); if (!p) return; await pour(raw[k], layer, p); } return; }
+    for (const [layer, name] of LAYERS.entries()) for (const k of ["c", "n"]) { const p = await read(`${name}.${k}`, -1); if (p) await pour(raw[k], layer, p); } // without it, the soft one will do
+  };
+  return { maps: [raw.c, raw.n].map((t) => wrap(renderer, t, new THREE.DataArrayTexture(null, size, size, LAYERS.length))), sharpen };
 }
 function wrap(renderer, raw, tex) {
   const p = renderer.properties.get(tex);

@@ -32,12 +32,12 @@ ${LIGHT_GLSL}
 in vec3 vP; in vec3 vN; in vec3 vB; in vec3 vBn; in float vAo; in vec2 vF; flat in int vPart; flat in int vKind;
 uniform sampler2DArray uTexC, uTexN; uniform sampler2D uNoise;
 uniform ivec3 uLay; uniform vec3 uTint, uTint2, uEye, uVent; uniform vec4 uHarm; // hurt, bloody, burnt, melting
-uniform float uNear, uSeed, uScale, uGlow, uOpen, uGain;
+uniform vec4 uBrand; uniform float uGhost, uNear, uSeed, uScale, uGlow, uOpen, uGain;
 out vec4 o;
 ${SHOWN}
 void main() {
   if (gone()) discard;
-  { float dn = distance(cameraPosition, vP); if (dn < uNear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > dn / uNear * 2.4 - 1.4) discard; }
+  { float dn = distance(cameraPosition, vP), di = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (di < uGhost || (dn < uNear && di > dn / uNear * 2.4 - 1.4)) discard; }
   vec3 V = normalize(cameraPosition - vP), G = normalize(vN);
   bool inside = !gl_FrontFacing; if (inside) G = -G;
   vec3 b = vB + uSeed * .37;
@@ -92,6 +92,10 @@ void main() {
   col += vec3(1., .96, .9) * (lu * .5 + .05) * ao * (c * kd * (1. - metal) + vec3(.05 + .3 * metal) * pow(max(dot(N, normalize(kl + V)), 0.), 2. / max(rough * rough, .02)) * .9);
   if (vKind == 3) { float pu = dot(normalize(vBn), normalize(vec3(1., .1, .5 * sign(vB.z)))); col = uEye * uGlow * (1.2 + 5. * smoothstep(.2, .95, pu)) + col * .25; }
   if (vKind == 6) col = uVent * (.5 + uGlow * 1.6) * (.7 + .3 * sin(uTime * 2.3 + vB.y * 9. + uSeed)) * (.35 + .9 * max(dot(N, V), 0.)) + col * .4;
+  if (uBrand.w > 0. && vKind == 0) { // the maker's brand
+    float line = smoothstep(.05, .012, abs(big - .5)) + smoothstep(.035, .008, abs(mid - .52)) * .8, on = smoothstep(-.35, .3, vBn.y + (fine - .5) * .5);
+    col += uBrand.rgb * uBrand.w * on * (line * (5. + 2.2 * sin(uTime * 2.4 - vB.x * 5. + uSeed)) + pow(1. - max(dot(N, V), 0.), 3.) * .9);
+  }
   if (burnt > 0.) col += vec3(1., .22, .03) * smoothstep(.55, .75, fine) * burnt * max(0., uHarm.z - .55) * 5. * (.6 + .4 * sin(uTime * 5. + big * 20.));
   if (uOpen > 0. && vPart == 1) { float cr = smoothstep(.06, 0., abs(mid - .5)) + smoothstep(.05, 0., abs(big - .52)); col += vec3(.45, .85, 1.) * uOpen * (cr * 3.2 + (meat ? .7 : 0.)); }
   if (melt > 0.) { float k = big * .5 + mid * .35 + fine * .15 - melt * 1.05 + .16; col += vec3(.25, 1., .08) * smoothstep(.07, 0., k) * 2.2; }
@@ -103,7 +107,7 @@ export function skinMaterial(bones) {
   const u = {
     ...U, uB: { value: new Float32Array(bones * 12) }, uShow: { value: 0xffff }, uLoose: { value: -1 }, uGroups: { value: 0xffff },
     uLay: { value: new THREE.Vector3() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTint2: { value: new THREE.Vector3(1, 1, 1) }, uEye: { value: new THREE.Vector3(1, 0.5, 0.1) }, uVent: { value: new THREE.Vector3(1, 0.35, 0.06) },
-    uHarm: { value: new THREE.Vector4() }, uSeed: { value: 0 }, uScale: { value: 1 }, uGlow: { value: 1 }, uOpen: { value: 0 },
+    uHarm: { value: new THREE.Vector4() }, uSeed: { value: 0 }, uScale: { value: 1 }, uGlow: { value: 1 }, uOpen: { value: 0 }, uGhost: { value: 0 }, uBrand: { value: new THREE.Vector4() },
   };
   const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: u, defines: { NL: 6, NB: bones }, side: THREE.DoubleSide });
   Object.assign(m.defines, like(m));

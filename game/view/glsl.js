@@ -14,7 +14,7 @@ export const U = {
   uLC: { value: Array.from({ length: LIGHTS }, () => new THREE.Vector3()) },
   uPal: { value: GLOWS.map((g) => new THREE.Vector3(...g)) },
   uCut: { value: 1000 }, uShadowTex: { value: null }, uShadowMat: { value: new THREE.Matrix4() }, uShadowOn: { value: 0 },
-  uGain: { value: 1 }, uLook: { value: new THREE.Vector3() }, uPitTurn: { value: 0 }, uNear: { value: 1.5 },
+  uGain: { value: 1 }, uLook: { value: new THREE.Vector3() }, uPitTurn: { value: 0 }, uNear: { value: 1.5 }, uSee: { value: new THREE.Vector4() },
 };
 
 export const LIGHT_GLSL = /* glsl */ `
@@ -88,14 +88,15 @@ vec3 lit(vec3 P, vec3 G, vec3 N, vec3 V, vec3 base, float rough, float metal, fl
 
 const VERT = /* glsl */ `
 in vec4 aMat;
-out vec3 vP; out vec3 vN; out vec2 vUv; out float vAo; out float vGlow; flat out int vLayer; flat out int vPal; out vec3 vTint;
+out vec3 vP; out vec3 vN; out vec2 vUv; out float vAo; out float vGlow; flat out int vLayer; flat out int vPal; out vec3 vTint; flat out float vProp;
 uniform float uCut;
 #ifdef TINT
 in vec4 aTint;
 #endif
 void main() {
-  mat4 m = modelMatrix;
+  mat4 m = modelMatrix; vProp = 0.;
   #ifdef USE_INSTANCING
+  vProp = 1.;
   m = m * instanceMatrix;
   #endif
   vec4 p = m * vec4(position, 1.);
@@ -111,7 +112,8 @@ void main() {
 
 const FRAG = /* glsl */ `
 ${LIGHT_GLSL}
-in vec3 vP; in vec3 vN; in vec2 vUv; in float vAo; in float vGlow; flat in int vLayer; flat in int vPal; in vec3 vTint;
+in vec3 vP; in vec3 vN; in vec2 vUv; in float vAo; in float vGlow; flat in int vLayer; flat in int vPal; in vec3 vTint; flat in float vProp;
+uniform vec4 uSee; // the head of the one we watch, and how wide a lane to it stays clear
 uniform sampler2DArray uTexC, uTexN;
 uniform sampler2D uNoise, uBlood, uHole;
 uniform vec2 uMapPer;
@@ -133,6 +135,10 @@ void main() {
   #endif
   // Whatever hangs right in front of the camera thins out
   if (abs(G.y) < .8) { float dn = distance(cameraPosition, vP); if (dn < uNear && fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) > dn / uNear * 1.8 - .8) discard; }
+  if (vProp > 0. && uSee.w > 0.) {
+    vec3 d = uSee.xyz - cameraPosition; float t = dot(vP - cameraPosition, d) / dot(d, d);
+    if (t < .85) { float off = distance(vP, cameraPosition + d * max(t, 0.)) / uSee.w; if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) < .85 * smoothstep(1., .6, off)) discard; }
+  }
   const float R[15] = float[15](.25, .25, .25, .25, .4, .5, .42, .25, .25, .25, .25, .5, .5, .5, .5);
   vec2 uv = vUv * R[vLayer];
   #ifdef FINE

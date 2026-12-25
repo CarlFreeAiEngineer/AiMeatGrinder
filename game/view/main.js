@@ -3,7 +3,7 @@ import * as THREE from "./lib/three.js";
 import { lightBox, materials, mirrorRoom, noiseTexture } from "./assets.js";
 import { BODIES } from "./bodies.js";
 import { Watch } from "./camera.js";
-import { Cast } from "./cast.js";
+import { Cast, SHADE } from "./cast.js";
 import { Effects } from "./effects.js";
 import { skinGeometry } from "./flesh.js";
 import { setMaterialQuality, U } from "./glsl.js";
@@ -109,12 +109,12 @@ async function begin(m) {
   starting = true, step(done, "Lighting the furnaces");
   const [tex, data, bodies] = await Promise.all([paints, work(worker, { job: "city", map: m.map, rich: phone ? 1 : 2 }), skins]);
   geos ??= Object.fromEntries(bodies), step(0.9, "Letting them in");
-  [U.uTexC.value, U.uTexN.value] = tex;
+  [U.uTexC.value, U.uTexN.value] = tex.maps;
   if (place) location.reload();
   const l = data.light; [U.uLight.value, U.uDir.value] = lightBox(l);
   U.uBoxAt.value.set(0, l.y0, 0), U.uBoxPer.value.set(1 / l.size[0], 1 / (l.y1 - l.y0), 1 / l.size[2]), U.uMapPer.value.set(1 / (m.map.w * 2), 1 / (m.map.h * 2));
   place = new Place(scene, m.map, m.movers, data), (fx = new Effects(scene, place, renderer, m.map)), (cast = new Cast(scene, place, fx, geos)), (marks = new Marks(scene, place)), (watch = new Watch(camera, place, cast, canvas)), (glass = new Glass(watch, sounds));
-  fx.sounds = sounds, (glass.wall = hello.wall ?? []);
+  fx.sounds = sounds, (glass.wall = hello.wall ?? []), (cast.on.arrive = (c) => { watch.welcome(c), glass.arrive(c); });
   cast.on.die = (e, c, by) => { watch.died(c, by), glass.died(e, c, by); };
   let slowFor = 0; watch.on.slow = (s) => { if (cast.lag < 5) slowFor = s; }, (begin.slow = (dt) => { slowFor -= dt, (cast.slow = slowFor > 0 ? 0.35 : 1); });
   climb(rung), (tier = null), climb(rung);
@@ -123,9 +123,47 @@ async function begin(m) {
   cast.hello(hello), (starting = false);
   // Ask for every program now, so that the first fight does not stutter
   camera.position.set(m.map.w, 30, m.map.h), camera.lookAt(m.map.w, 0, m.map.h - 1), camera.updateMatrixWorld();
-  try { await renderer.compileAsync(scene, camera); } catch { /* they will be made when they are first needed */ }
+  await warm();
   const w = ask.get("view"); if (["map", "follow", "eyes", "direct"].includes(w)) watch.set(w); else watch.from = null;
   renderer.setAnimationLoop(loop);
+  setTimeout(() => tex.sharpen((name, cell) => work(second, { job: "picture", name, cell })).then(spare), 600);
+}
+
+/** Make and use every program and shape once behind the loading screen, so that the first fight does not stutter. */
+async function warm() {
+  const extra = [], add = (g, m, shade) => { const q = new THREE.Mesh(g, m); q.shade = shade, q.frustumCulled = false, cast.group.add(q), extra.push(q); }, loose = [];
+  for (const b of BODIES) { const l = cast.loosePart(b, 1); loose.push(l); for (const g of geos[b]) add(g, l.mat, l.mat.shade); }
+  for (const g of Object.values(place.kit)) add(g, cast.iron, SHADE);
+  marks.m.visible = marks.r.visible = place.top.visible = true, (marks.m.geometry.instanceCount = 1), place.look(camera, true), fx.begin(), fx.contact(0, -50, 0, 0.1), (fx.touch.visible = true), (fx.touch.geometry.instanceCount = 1);
+  for (const g of fx.gibs) g.m.count = 1;
+  const g = place.s.grinder; if (g) fx.splat(g.x, g.z, 0.5, 0.5); fx.soak(1);
+  const kept = []; scene.traverse((o) => { if (o.frustumCulled) kept.push(o), (o.frustumCulled = false); });
+  renderer.setRenderTarget(post.main); // programs differ by what they draw onto
+  try { await renderer.compileAsync(scene, camera); } catch { /* they will be made when they are first needed */ }
+  if (tier === "high") drawShadow(camera.position);
+  post.render(scene, camera, 0);
+  for (const o of kept) o.frustumCulled = true;
+  for (const q of extra) cast.group.remove(q);
+  for (const l of loose) cast.sweep(l), cast.loose.splice(cast.loose.indexOf(l), 1);
+  for (const g of fx.gibs) g.m.count = 0;
+  place.top.visible = false;
+}
+/** The programs of the other quality steps, made while nobody waits, so that changing step does not stutter either. */
+const kept = [];
+async function spare() {
+  if (fixed >= 0) return;
+  for (const name of ["high", "medium", "low"]) {
+    if (name === tier) continue;
+    const q = TIERS[name], s = new THREE.Scene(), had = new Set();
+    scene.traverse((o) => {
+      const m = o.material; if (!m?.defines || m.defines.NL === undefined) return;
+      const defines = { ...m.defines, NL: m === place.acidMat && !("NL" in m.defines) ? 4 : q.lights }; for (const [k, on] of [["SHADOW", q.shadow], ["FINE", q.fine]]) if (on) defines[k] = 1; else delete defines[k];
+      const key = JSON.stringify(defines) + m.fragmentShader.length + !!o.isInstancedMesh + m.side; if (had.has(key)) return; had.add(key);
+      const c = new THREE.ShaderMaterial({ glslVersion: m.glslVersion, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, uniforms: m.uniforms, defines, side: m.side, transparent: m.transparent, depthWrite: m.depthWrite, blending: m.blending });
+      s.add(o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, c, 1) : new THREE.Mesh(o.geometry, c)), kept.push(c);
+    });
+    const was = renderer.getRenderTarget(); renderer.setRenderTarget(post.main); const made = renderer.compileAsync(s, camera); renderer.setRenderTarget(was); try { await made; } catch { return; }
+  }
 }
 
 const seen = new THREE.Vector3(); let hit = 0;
@@ -140,6 +178,8 @@ function loop(t) {
   // Through its own eyes, a creature does not see its own head
   const eyes = watch.mode === "eyes" && c && !c.dead && !watch.from;
   if (eyes) c.mat.uniforms.uShow.value &= ~2, (c.mat.uniforms.uLoose.value = 1); else if (watch.wore) watch.wore.mat.uniforms.uLoose.value = -1; watch.wore = eyes ? c : null;
+  // It sees a little better in the dark than we do
+  if (eyes) { const e = camera.matrixWorld.elements; fx.lamps.push({ x: camera.position.x - e[8] * 0.6, y: camera.position.y + 0.25, z: camera.position.z - e[10] * 0.6, c: [1.5, 1.35, 1.15], r: 11, life: 0, t: 0, power: 1 }); }
   U.uNear.value = eyes || watch.above ? 0 : 1.5, place.look(camera, watch.above), fx.step(dt * (cast.slow < 1 ? 0.35 : 1), camera), marks.step(cast, watch.who, watch.mode, watch.above && !globalThis.grinder.pose, watch.mapZoom);
   const f = post.final.uniforms;
   // Blows to the one we follow are felt on the glass

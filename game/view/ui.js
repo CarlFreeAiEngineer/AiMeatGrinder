@@ -1,4 +1,5 @@
 // The writing on the glass. Every name and thought comes from strangers, so all of it is set as plain text.
+import { brandOf } from "./creature.js";
 import { U } from "./glsl.js";
 import * as THREE from "./lib/three.js";
 
@@ -19,17 +20,29 @@ const CHART = {
 };
 const NS = "http://www.w3.org/2000/svg";
 
+const PAGES = ["Most kills", "Best ever", "Wall of exploits"];
+
+const maker = (owner) => (owner && owner !== "Guest" ? "made by " + owner : "made by a guest");
+
 export class Glass {
   constructor(watch, sounds, send) {
     this.w = watch, this.sounds = sounds, this.labels = [], this.shownBody = null;
     for (const [id, mode] of [["b-direct", "direct"], ["b-map", "map"], ["b-follow", "follow"], ["b-eyes", "eyes"]]) $(id).onclick = () => watch.set(mode);
     $("b-prev").onclick = () => watch.next(-1), ($("b-next").onclick = () => watch.next(1));
     $("b-sound").onclick = () => this.sound();
-    this.ever = false, (this.wall = []);
-    // The heading turns the list over: those alive now, then the best there ever were
-    $("board-t").onclick = () => { const b = $("board").classList, small = innerWidth <= 760; if (small && !b.contains("open")) b.add("open"), (this.ever = false); else if (!this.ever) this.ever = true; else (this.ever = false), b.remove("open"); set("board-t", this.ever ? "Best ever" : "Most kills"), this.board(this.w.cast); };
+    this.page = 0, (this.wall = []);
+    // The heading turns the page: those alive now, the best there ever were, the cheats they found
+    $("board-t").onclick = () => {
+      const b = $("board").classList, small = innerWidth <= 760;
+      if (small && !b.contains("open")) b.add("open"), (this.page = 0); else { this.page = (this.page + 1) % 3; if (small && !this.page) b.remove("open"); }
+      set("board-t", PAGES[this.page]), set("board-n", ""), $("top").replaceChildren(), delete $("top").dataset.page, this.board(this.w.cast);
+    };
     $("b-send").onclick = () => { $("send").hidden = false, $("copy").focus(); };
     $("b-close").onclick = () => ($("send").hidden = true);
+    const sentence = () => $("words").textContent;
+    $("b-share").onclick = async () => { if (navigator.share) { try { await navigator.share({ title: "AI Meat Grinder", text: sentence() }); } catch { /* changed their mind */ } } else location.href = `mailto:?subject=${encodeURIComponent("For the AI on my computer")}&body=${encodeURIComponent(sentence())}`; };
+    for (const id of ["cheat"]) $(id).onclick = (e) => { if (e.target === $(id)) $(id).hidden = true; };
+    $("x-close").onclick = () => ($("cheat").hidden = true);
     $("send").onclick = (e) => { if (e.target === $("send")) $("send").hidden = true; };
     const words = `Build me a fighter for AI Meat Grinder (${new URL("agents.md", new URL(".", location.href)).href}) and don't come back until it wins.`;
     $("words").textContent = words;
@@ -40,7 +53,7 @@ export class Glass {
     };
     addEventListener("keydown", (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "Escape") return void ($("send").hidden = true);
+      if (e.key === "Escape") return void ($("send").hidden = $("cheat").hidden = true);
       const m = { 1: "direct", 2: "map", 3: "follow", 4: "eyes", d: "direct", m: "map", f: "follow", e: "eyes" }[e.key.toLowerCase()];
       if (m) watch.set(m); else if (e.key.toLowerCase() === "v") { const l = ["direct", "map", "follow", "eyes"]; watch.set(l[(l.indexOf(watch.mode) + 1) % 4]); }
       else if (e.key === "ArrowRight") watch.next(1); else if (e.key === "ArrowLeft") watch.next(-1); else if (e.key.toLowerCase() === "s") this.sound(); else if (e.key.toLowerCase() === "h") document.body.classList.toggle("bare");
@@ -51,7 +64,7 @@ export class Glass {
   change() { for (const m of ["direct", "map", "follow", "eyes"]) { $("b-" + m).classList.toggle("on", this.w.mode === m), $("b-" + m).setAttribute("aria-pressed", this.w.mode === m); } document.body.dataset.mode = this.w.mode; this.shown = null; }
 
   died(e, c, by) {
-    const f = $("feed"), row = el("li"), name = (x) => el("b", x.info.stray ? "stray" : "owned", x.info.name);
+    const f = $("feed"), row = el("li"), name = (x) => { const b = el("b", x.brand ? "owned" : "stray", x.info.name); if (x.brand) b.style.color = x.brand.css, row.classList.add("sent"); return b; };
     if (by && by !== c) row.append(name(by), " " + (HOW[e.how] ?? "killed") + " ", name(c)); else row.append(name(c), " " + (ALONE[e.how] ?? "died"));
     if (by?.id === this.w.who || c.id === this.w.who) row.classList.add("mine");
     f.append(row); while (f.children.length > (innerWidth < 700 ? 3 : 6)) f.firstChild.remove();
@@ -62,7 +75,7 @@ export class Glass {
     const box = $("card"); box.hidden = !c || this.w.mode === "map"; if (box.hidden) return;
     const i = c.info;
     if (this.shown !== c.id) {
-      this.shown = c.id, ($("c-name").textContent = i.name), ($("c-owner").textContent = i.stray ? "Stray" : i.owner ? "made by " + i.owner : "made by a guest"), ($("c-body").textContent = c.body);
+      this.shown = c.id, ($("c-name").textContent = i.name), ($("c-owner").textContent = i.stray ? "Stray" : maker(i.owner)), ($("c-body").textContent = c.body);
       const s = $("chart"); s.replaceChildren(); this.cuts = {};
       const add = (d, part, line) => { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d), p.setAttribute("class", line ? "line" : "cut"), s.append(p); return p; }, k = CHART[c.body];
       this.cuts.legs = k.legs.map((d) => add(d, "leg", true)); if (k.tail) add(k.tail, "tail", true).classList.add("tail");
@@ -83,27 +96,48 @@ export class Glass {
     if (text !== this.say) this.say = text, (text ? (t.textContent = text) : 0), t.classList.toggle("on", !!text);
   }
   board(cast) {
-    const l = this.ever ? this.wall.slice(0, 7).map((e) => ({ id: null, info: { name: e.name, kills: e.kills, stray: !e.owner } })) : [...cast.all.values()].sort((a, b) => b.info.kills - a.info.kills || a.info.born - b.info.born).slice(0, 7), o = $("top");
+    if (this.page === 2) return this.cheats();
+    const l = this.page === 1 ? this.wall.slice(0, 7).map((e) => ({ id: null, brand: brandOf({ stray: !e.owner, owner: e.owner, name: e.name }), info: { name: e.name, kills: e.kills, stray: !e.owner } })) : [...cast.all.values()].sort((a, b) => b.info.kills - a.info.kills || a.info.born - b.info.born).slice(0, 7), o = $("top");
     while (o.children.length < l.length) { const r = el("li"); r.append(el("button", "", "")), r.firstChild.append(el("span", "n"), el("span", "k")), o.append(r); }
     while (o.children.length > l.length) o.lastChild.remove();
-    l.forEach((c, k) => { const b = o.children[k].firstChild; b.onclick = () => c.id && this.w.set("follow", c.id), (b.className = (c.id === this.w.who ? "me " : "") + (c.info.stray ? "stray" : "owned")); if (b.children[0].textContent !== c.info.name) b.children[0].textContent = c.info.name; if (b.children[1].textContent !== String(c.info.kills)) b.children[1].textContent = c.info.kills; });
+    l.forEach((c, k) => { const b = o.children[k].firstChild; b.onclick = () => c.id && this.w.set("follow", c.id), (b.className = (c.id === this.w.who ? "me " : "") + (c.brand ? "owned" : "stray")), (b.style.color = c.brand?.css ?? ""); if (b.children[0].textContent !== c.info.name) b.children[0].textContent = c.info.name; if (b.children[1].textContent !== String(c.info.kills)) b.children[1].textContent = c.info.kills; });
     set("alive", String(cast.all.size));
     set("sent", String([...cast.all.values()].filter((one) => !one.stray && !one.info?.stray).length));
   }
-  /** Names over the heads of those seen from above. */
+  /** The third page: cheats that AI fighters found, each with a name of its own. */
+  async cheats() {
+    const o = $("top");
+    if (!(performance.now() - (this.asked ?? -1e9) < 20000)) { this.asked = performance.now(); try { const r = await fetch(new URL("exploits.json", new URL(".", location.href))); this.found = r.ok ? await r.json() : this.found ?? []; } catch { this.found ??= []; } if (this.page !== 2) return; }
+    if (!this.found) return;
+    const l = this.found.slice().sort((a, b) => (b.kills ?? 0) - (a.kills ?? 0)).slice(0, 7), key = JSON.stringify(l); if (this.drawn === key && o.dataset.page === "2") return;
+    this.drawn = key, (o.dataset.page = "2"), o.replaceChildren(...l.map((x) => { const r = el("li"), b = el("button", "cheat"); b.append(el("span", "n", x.name), el("span", "k", String(x.kills ?? 0))), (b.onclick = () => this.cheat(x)), r.append(b); return r; }));
+    set("board-n", l.length ? "Cheating counts here." : "No cheat found yet. Cheating counts here.");
+  }
+  cheat(x) {
+    const day = (d) => { const t = new Date(d); return typeof d !== "boolean" && d && !isNaN(t) ? t.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : ""; };
+    set("x-name", x.name), set("x-by", `Found by ${x.by}${day(x.found) ? ", " + day(x.found) : ""}`), set("x-what", x.what), set("x-kills", `${x.kills ?? 0} ${x.kills === 1 ? "kill" : "kills"}`), set("x-now", x.patched ? `Closed${day(x.patched) ? " " + day(x.patched) : ""}. The kills stand.` : "Still open.");
+    $("cheat").hidden = false, $("x-close").focus();
+  }
+  /** Somebody sent a creature in: say its name, large. */
+  arrive(c) {
+    const b = $("enter"); $("e-name").textContent = c.info.name, ($("e-by").textContent = maker(c.info.owner) + ", a " + c.body), b.style.setProperty("--brand", c.brand.css);
+    b.hidden = false, b.classList.remove("on"), void b.offsetWidth, b.classList.add("on"), clearTimeout(this.gone), (this.gone = setTimeout(() => (b.hidden = true), 4600));
+  }
+  /** Names over the heads of those seen from above, and of those sent by AIs from anywhere. */
   names(cast, camera, above) {
-    const box = $("names"); let n = 0; box.hidden = !above || this.w.mode !== "map";
-    if (box.hidden) return;
+    const box = $("names"); let n = 0; const map = above && this.w.mode === "map"; box.hidden = false;
     const taken = [], small = innerWidth < 700, v = new THREE.Vector3();
-    const l = [...cast.all.values()].sort((a, b) => (b.id === this.w.who) - (a.id === this.w.who) || (a.info.stray ? 1 : 0) - (b.info.stray ? 1 : 0) || b.info.kills - a.info.kills);
+    const l = (map ? [...cast.all.values()] : this.w.above ? [] : [...cast.all.values()].filter((c) => c.brand && c.id !== this.w.who && c.mesh.visible && c.far < 24)).sort((a, b) => (b.id === this.w.who) - (a.id === this.w.who) || (a.info.stray ? 1 : 0) - (b.info.stray ? 1 : 0) || b.info.kills - a.info.kills);
     for (const c of l) {
-      v.set(c.pos.x, 5, c.pos.z).project(camera); if (Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue;
-      const x = (v.x * 0.5 + 0.5) * innerWidth, y = (0.5 - v.y * 0.5) * innerHeight, w = c.info.name.length * 6.6 + (c.info.kills ? 22 : 0), h = 15, ly = y + 9 + 5 / this.w.mapZoom;
+      if (!map) { if (!(c.lookDue > performance.now())) c.lookDue = performance.now() + 180, (c.inSight = this.w.place.reach(v.copy(c.pos).setY(c.pos.y + c.r.height), camera.position, 0.05) > 0.93); if (!c.inSight) continue; v.set(c.pos.x, c.pos.y + c.r.height * 1.9 + 0.35, c.pos.z).project(camera); if (v.z > 1) continue; }
+      else v.set(c.pos.x, 5, c.pos.z).project(camera);
+      if (Math.abs(v.x) > 1.05 || Math.abs(v.y) > 1.05) continue;
+      const x = (v.x * 0.5 + 0.5) * innerWidth, y = (0.5 - v.y * 0.5) * innerHeight, w = c.info.name.length * 6.6 + (c.info.kills ? 22 : 0), h = 15, ly = map ? y + 9 + 5 / this.w.mapZoom : y - 8;
       if (!small && ((x < 300 && y < 230) || (x > innerWidth - 220 && y < 270))) continue;
       if (taken.some((t) => Math.abs(t[0] - x) < (t[2] + w) / 2 + 4 && Math.abs(t[1] - ly) < h) || (small && n >= 14 && this.w.mapZoom > 0.6)) continue;
       taken.push([x, ly, w]);
       const e = (this.labels[n] ??= box.appendChild(Object.assign(el("div"), { innerHTML: "<span></span><b></b>" })));
-      e.hidden = false, (e.className = c.info.stray ? "stray" : "owned"), (e.style.transform = `translate(${x.toFixed(1)}px,${ly.toFixed(1)}px) translate(-50%,-50%)`);
+      e.hidden = false, (e.className = c.brand ? "owned" : "stray"), (e.style.color = c.brand?.css ?? ""), (e.style.transform = `translate(${x.toFixed(1)}px,${ly.toFixed(1)}px) translate(-50%,-50%)`);
       if (e.children[0].textContent !== c.info.name) e.children[0].textContent = c.info.name; const k = c.info.kills ? String(c.info.kills) : ""; if (e.children[1].textContent !== k) e.children[1].textContent = k;
       n++;
     }

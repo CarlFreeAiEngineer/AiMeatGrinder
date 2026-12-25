@@ -40,6 +40,13 @@ export class Cast {
     this.tracks.set(info.id, [[this.tick, info.x, info.y, info.z, info.a, info.state ?? 0, info.hp ?? 100]]);
     return c;
   }
+  /** Somebody's creature drops in: a shaft of its light, for everyone to see. */
+  arrive(c) {
+    if (!c.brand) return;
+    const p = c.pos, b = c.brand.c.map((x) => x * 5), fx = this.fx; c.entered = U.uTime.value;
+    fx.put(K.beam, p.x, p.y, p.z, 0, this.place.ceilAt(p.x, p.z) - p.y, 0, 1.6, 0.5, 0.2, b), fx.put(K.ring, p.x, p.y + 0.4, p.z, 0, 0, 0, 0.6, 0.3, 3.4, b), fx.lamp(v1.copy(p).setY(p.y + 1.2), c.brand.c.map((x) => x * 12), 10, 1.4);
+    fx.sparks(v1, UP, 24, 6, b), fx.quake(p, 0.4), fx.sounds?.at("crush", p, { gain: 0.8 }), fx.sounds?.cry(c, 1.6), this.on.arrive?.(c);
+  }
   remove(c) { this.all.delete(c.id), this.tracks.delete(c.id), this.hold(c, null), this.group.remove(c.mesh), c.free(); }
   hold(c, held) {
     c.info.held = held;
@@ -60,7 +67,7 @@ export class Cast {
     if (m.m?.length) this.queue.push([m.k, { e: "movers", m: m.m }]);
     if (m.i) this.queue.push([m.k, { e: "moved", i: m.i }]);
   }
-  events(list) { for (const e of list) { if (e.e === "spawn") { if (!this.all.has(e.c.id)) this.enter(e.c), (this.all.get(e.c.id).fresh = 1); } else this.queue.push([this.newest ?? 0, e]); } }
+  events(list) { for (const e of list) { if (e.e === "spawn") { if (!this.all.has(e.c.id)) this.enter(e.c), (this.all.get(e.c.id).fresh = 1), this.arrive(this.all.get(e.c.id)); } else this.queue.push([this.newest ?? 0, e]); } }
 
   at(id) {
     const t = this.tracks.get(id); if (!t || !t.length) return null;
@@ -144,7 +151,7 @@ export class Cast {
 
   die(e, c) {
     const by = this.all.get(e.by), how = e.how, d = new V();
-    if (by) d.subVectors(c.pos, by.pos).setY(0).normalize(), by.info.kills++; else d.set(r2(1), 0, r2(1)).normalize();
+    if (by) d.subVectors(c.pos, by.pos).setY(0).normalize(), (by.info.kills += e.idle ? 0 : 1); else d.set(r2(1), 0, r2(1)).normalize();
     this.all.delete(c.id), this.tracks.delete(c.id), this.hold(c, null);
     const mid = c.middle.clone(), big = c.body === "brute" ? 1.7 : 1;
     const power = { mortar: 7, scatter: 5, lance: 4, fist: 5, pounce: 3 }[how] ?? 1.8;
@@ -279,6 +286,7 @@ export class Cast {
       if (c.hid) { c.hid = false; for (const f of c.feet) f.at.set(9999, 0, 0); c.vel.set(0, 0, 0); }
       c.mesh.visible = true; for (const w of c.weapons) if (w) w.mesh.visible = true;
       c.far = d, list.push(c);
+      if (c.brand && d < 26) fx.lamps.push({ x: s.x, y: s.z + c.r.height * 1.5 + 0.3, z: s.y, c: c.brand.c.map((x) => x * 1.6), r: 4.5, life: 0, t: 0, power: 1 });
       // Far away, half the frames are enough
       c.due = (c.due ?? 0) + dt;
       if (d > 45 && (this.n + c.id) % 3) { c.pos.set(s.x, s.z, s.y); c.a = s.a; c.wear(); continue; }

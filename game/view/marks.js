@@ -21,6 +21,7 @@ export class Marks {
         else if (k < 2.) { float t = fract(uTime * .9); a = smoothstep(.1, .03, abs(r - .75)) + smoothstep(.1, .02, abs(r - t)) * (1. - t) + smoothstep(.07, .04, min(abs(v.x), abs(v.y))) * step(.5, r) * step(r, 1.); } // the target
         else if (k < 3.) { float h = step(.5, fract((v.x + v.y) * 3.5 + uTime * .4)); a = (h * .5 + smoothstep(.1, .03, abs(r - .92)) * 1.4) * step(r, .97) * (.75 + .25 * sin(uTime * 5.)); } // a fear
         else if (k < 4.) a = pow(max(0., 1. - r), 2.) * 1.2;                                                                  // a flare
+        else if (k > 4.5) { float t = abs(v.x) + abs(v.y); a = smoothstep(.12, .04, abs(t - .86)) + smoothstep(.56, .44, t) * (.75 + .25 * sin(uTime * 4.)); } // sent by an AI
         else { float t = max(abs(v.x), abs(v.y)); a = smoothstep(.12, .05, abs(t - .7)); }                                     // the goal
         a *= fract(c.a) * 1.02; if (a < .004) discard; o = vec4(c.rgb * a, a * .25); }` }));
     this.m.frustumCulled = false, (this.m.renderOrder = 12), scene.add(this.m);
@@ -39,7 +40,8 @@ export class Marks {
     if (above) {
       for (const h of cast.heat) { const t = (T - h.t) / 6; if (t < 1) this.put(h.x, 4.9, h.z, 1.6 + 1.5 * Math.min(2, h.much), 1.9 * (1 - t), 0.16 * (1 - t), 0.05 * (1 - t), 3, 0.55 * (1 - t)); }
       const s = 0.55 + 0.75 * zoom;
-      for (const c of cast.all.values()) { const me = c.id === who, w = c.info.stray ? [0.75, 0.62, 0.5] : [2, 1.35, 0.35]; this.put(c.pos.x, 5, c.pos.z, (me ? 2.1 : 1.25) * s + (c.body === "brute" ? 0.3 : 0), ...(me ? [2.6, 2.3, 1.9] : w), 0, me ? 0.95 : 0.8); }
+      for (const c of cast.all.values()) { const me = c.id === who, w = c.brand ? c.brand.c.map((x) => 0.04 + x * 1.5) : [0.42, 0.35, 0.29]; if (c.brand) this.put(c.pos.x, 5.05, c.pos.z, 2.3 * s, ...w, 5, 0.97), this.put(c.pos.x, 4.95, c.pos.z, 4.5 * s, ...c.brand.c.map((x) => x * 0.45), 3, 0.5);
+        if (!c.brand || me) this.put(c.pos.x, 5, c.pos.z, (me ? 2.1 : 1.25) * s + (c.body === "brute" ? 0.3 : 0), ...(me ? [2.6, 2.3, 1.9] : w), 0, me ? 0.95 : 0.8); }
     }
     const c = who && cast.all.get(who); this.r.visible = false;
     if (c && (mode === "eyes" || (mode === "follow" && !above))) {

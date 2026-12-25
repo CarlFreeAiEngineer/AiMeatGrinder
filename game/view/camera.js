@@ -20,7 +20,7 @@ export class Watch {
     if (who && !this.cast.all.has(who)) who = null;
     if ((mode === "follow" || mode === "eyes") && !who) who = this.best()?.id ?? null;
     const change = mode !== this.mode || who !== this.who;
-    if (change) this.leave(0.9), (this.orbit.yaw = this.orbit.pitch = 0), (this.orbit.zoom = 1), (this.aim0 = null);
+    if (change) this.leave(0.9), (this.orbit.yaw = this.orbit.pitch = 0), (this.orbit.zoom = 1), (this.aim0 = null), (this.dodge = null);
     this.mode = mode, this.who = who, (this.shot = null), (this.lost = 0);
     if (mode === "map" && who) { const c = this.cast.all.get(who); if (c && this.mapZoom < 0.8) this.mapAt.set(c.pos.x, 0, c.pos.z); }
     this.on.change?.();
@@ -63,13 +63,19 @@ export class Watch {
     const T = U.uTime.value; let s = 0;
     if (c.dead) return -1;
     const foe = this.cast.all.get(c.foe), gap = foe ? foe.pos.distanceTo(c.pos) : 99;
-    s += Math.max(0, 1 - (T - (c.struck ?? -9)) / 4) * 3 + (gap < 6 ? 3 : gap < 14 ? 1.2 : 0) + (c.attack ? 1.5 : 0) + Math.min(3, c.info.kills * 0.5) + (c.weapons[0] || c.weapons[1] ? 1 : 0) + (c.state === 6 ? 2.5 : 0) + (c.info.stray ? 0 : 1);
+    s += Math.max(0, 1 - (T - (c.struck ?? -9)) / 4) * 3 + (gap < 6 ? 3 : gap < 14 ? 1.2 : 0) + (c.attack ? 1.5 : 0) + Math.min(3, c.info.kills * 0.5) + (c.weapons[0] || c.weapons[1] ? 1 : 0) + (c.state === 6 ? 2.5 : 0) + (c.brand ? 3.2 : 0) + (T - (c.entered ?? -99) < 7 ? 14 : 0);
     if (gap < 12) s += (1 - c.hp / 100) * 1.6;
     for (const h of this.cast.heat) { const age = T - h.t; if (age < 5 && Math.hypot(h.x - c.pos.x, h.z - c.pos.z) < 8) s += h.much * (1 - age / 5) * 0.7; }
     if (c === this.subject) s += 1.6;
     return s;
   }
   best() { let b = null, s = -9; for (const c of this.cast.all.values()) { const w = this.worth(c); if (w > s) s = w, b = c; } return b; }
+
+  /** An AI's creature drops in under its name: the Director goes there at once, though not from one newcomer to the next. */
+  welcome(c) {
+    if (this.mode !== "direct" || this.time - (this.met ?? -99) < 9) return;
+    this.met = this.time, (this.dying = null), (this.hold = 0), (this.lost = 0), (this.shot = this.plan(c)), (this.subject = c), (this.who = c.id), (this.fresh = true), this.on.change?.();
+  }
 
   /** Somebody died: the Director stays to see it. */
   died(c, by) {
@@ -109,6 +115,37 @@ export class Watch {
     v2.project(this.camera); return v2.z > 1 || Math.abs(v2.x) > 0.8 || Math.abs(v2.y) > 0.85;
   }
 
+  /** Follow has lost sight of its creature: find where to stand instead, swung round or lifted. */
+  aside(c, yaw, p, far, dt) {
+    const g = (this.dodge ??= { y: 0, p: 0, wy: 0, wp: 0, bad: 0, good: 0, due: 0 }), A = this.aim;
+    const at = (y, q, out) => out.set(A.x + Math.cos(yaw + y) * Math.cos(q) * far, A.y + Math.sin(q) * far, A.z + Math.sin(yaw + y) * Math.cos(q) * far);
+    /** How good a place is: far enough back, with nobody in front of it. */
+    const worth = (y, q) => { const e = at(y, Math.min(1.3, q), v1), r = this.place.reach(A, e, 0.42), s = v2.lerpVectors(A, e, r); let n = this.inWay(A, s, c, null); for (const l of [this.cast.all.values(), this.cast.dead]) for (const b of l) if (b !== c && b.pos.distanceToSquared(s) < (b.body === "brute" ? 4 : 1.7)) n++; return r - Math.min(3, n) * 0.4; };
+    if ((g.due -= dt) < 0) {
+      g.due = 0.1; const now = worth(g.wy, p + g.wp), straight = g.wy || g.wp ? worth(0, p) : now;
+      g.bad = now < 0.62 ? g.bad + 0.1 : 0, (g.good = straight > 0.85 ? g.good + 0.1 : 0);
+      if (g.good > 0.8) g.wy = g.wp = 0;
+      else if (g.bad > 0.2) {
+        let best = now + 0.12;
+        for (const y of [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, 3.1]) for (const q of [0, 0.4, 0.85]) { const s = worth(y, p + q) - Math.abs(y - g.wy) * 0.07 - Math.abs(y) * 0.03 - q * 0.1; if (s > best) best = s, (g.wy = y), (g.wp = q); }
+        g.bad = 0;
+      }
+    }
+    const k = 1 - Math.exp(-dt * 5.5); g.y += (g.wy - g.y) * k, (g.p += (g.wp - g.p) * k);
+    return g;
+  }
+  /** Bodies between us and the one we watch turn half clear. */
+  clear(c) {
+    const a = this.camera.position, on = c && this.mode !== "map" && !(this.mode === "eyes" && !this.dying); if (on) v3.copy(c.pos).setY(c.pos.y + c.r.height);
+    const dx = on ? v3.x - a.x : 0, dz = on ? v3.z - a.z : 0, l = dx * dx + dz * dz || 1;
+    if (on) U.uSee.value.set(v3.x, v3.y, v3.z, 0.75); else U.uSee.value.w = 0;
+    for (const l of [this.cast.all.values(), this.cast.dead]) for (const o of l) {
+      o.ghost = 0; if (!on || o === c || !o.mesh.visible || Math.abs(o.pos.y - c.pos.y) > 3) continue;
+      if (o.dead && a.y - o.pos.y > (o.body === "brute" ? 1.6 : 0.9)) continue; const t = ((o.pos.x - a.x) * dx + (o.pos.z - a.z) * dz) / l; if (t < -0.1 || t > 0.86) continue;
+      if (Math.hypot(a.x + dx * t - o.pos.x, a.z + dz * t - o.pos.z) < (o.body === "brute" ? 0.95 : 0.5)) o.ghost = 0.72;
+    }
+  }
+
   step(dt, time) {
     this.time = time;
     const cam = this.camera, o = this.orbit, P = this.pos; let look = null, stiff = 1e9;
@@ -133,7 +170,8 @@ export class Watch {
         const a = s.axis + s.a + s.turn * (time - s.from), foeD = foe ? Math.min(12, foe.pos.distanceTo(c.pos)) : 0, d = (innerWidth < innerHeight ? 1.4 : 1) * Math.max(s.d, s.pair ? 2 + foeD * 0.75 : 0) * (1 - 0.05 * Math.min(1, (time - s.from) / 6));
         v1.set(this.aim.x + Math.cos(a) * d, this.aim.y + s.h, this.aim.z + Math.sin(a) * d);
         const r = this.place.reach(this.aim, v1, 0.5); this.boom = this.fresh ? r : Math.min(r, this.boom + dt * 0.6);
-        P.lerpVectors(this.aim, v1, Math.max(0.25, this.boom)), (look = this.aim), (this.fov = innerWidth < innerHeight ? Math.min(75, s.fov * 1.25) : s.fov), (stiff = this.fresh ? 1e9 : 9);
+        P.lerpVectors(this.aim, v1, Math.max(0.25, this.boom)); { const t = this.place.tile(P.x, P.z); if (t >= 0) P.y = Math.min(P.y, this.place.s.ceil[t] - 0.5); } // newcomers drop from the roof
+        (look = this.aim), (this.fov = innerWidth < innerHeight ? Math.min(75, s.fov * 1.25) : s.fov), (stiff = this.fresh ? 1e9 : 9);
       }
     } else if (this.mode === "map") {
       const span = this.mapSpan(), f = 34, d = span / 2 / Math.tan((f * Math.PI) / 360), t = this.mapTilt, W = this.place.map.w * 2, H = this.place.map.h * 2;
@@ -154,15 +192,16 @@ export class Watch {
       if (this.swing) { this.swing.t += dt; const t = this.swing.t / 2.4; if (t >= 1) this.swing = null; else extra = Math.sin(t * Math.PI) * 1.9 * this.swing.side, (close = 1 - 0.25 * Math.sin(t * Math.PI)); }
       if (this.dying) extra = (2.6 - this.hold) * 0.35;
       o.idle += dt; if (o.idle > 4 && c.speed > 2) o.yaw *= Math.exp(-dt * 1.2), (o.pitch *= Math.exp(-dt * 1.2));
-      const yaw = this.smoothYaw + Math.PI + o.yaw + extra, far = d * o.zoom * close * (innerWidth < innerHeight ? 1.25 : 1), p = clamp(Math.atan2(h - e, d) + o.pitch, -0.3, 1.35);
+      let yaw = this.smoothYaw + Math.PI + o.yaw + extra; const far = d * o.zoom * close * (innerWidth < innerHeight ? 1.25 : 1); let p = clamp(Math.atan2(h - e, d) + o.pitch, -0.3, 1.35);
       v3.copy(c.pos); v3.y += c.dead ? 0.6 : e * c.size;
       if (c.gulp !== undefined && this.aim0) v3.copy(this.aim);
       if (!this.aim0) this.aim.copy(v3), (this.aim0 = true); this.aim.lerp(v3, 1 - Math.exp(-dt * 13));
+      if (o.idle > 3) { const g = this.aside(c, yaw, p, far, dt); yaw += g.y, (p = Math.min(1.35, p + g.p)); }
       v1.set(this.aim.x + Math.cos(yaw) * Math.cos(p) * far, this.aim.y + Math.sin(p) * far, this.aim.z + Math.sin(yaw) * Math.cos(p) * far);
-      const r = this.place.reach(this.aim, v1, 0.42); this.boom = r < this.boom ? r : Math.min(r, this.boom + dt * 1.1);
+      const r = this.place.reach(this.aim, v1, 0.42); this.boom = r < this.boom ? r : Math.min(r, this.boom + dt * 2.2);
       P.lerpVectors(this.aim, v1, Math.max(0.16, this.boom));
       // Look a little past it, to see what it sees
-      look = v2.copy(this.aim).add(v3.set(Math.cos(this.smoothYaw), 0, Math.sin(this.smoothYaw)).multiplyScalar(c.dead ? 0 : 1.3 * Math.max(0, Math.cos(o.yaw + extra)))), (look.y += 0.15), (this.fov = 60), (stiff = 16);
+      look = v2.copy(this.aim).add(v3.set(Math.cos(this.smoothYaw), 0, Math.sin(this.smoothYaw)).multiplyScalar(c.dead ? 0 : 1.3 * Math.max(0, Math.cos(o.yaw + extra + (this.dodge?.y ?? 0))))), (look.y += 0.15), (this.fov = 60), (stiff = 16);
     }
     if (stiff > 1e8 || this.from) this.eye.copy(P); else this.eye.lerp(P, 1 - Math.exp(-dt * stiff));
     m.lookAt(this.eye, look, UP), this.quat.setFromRotationMatrix(m);
@@ -172,6 +211,7 @@ export class Watch {
       const e = smooth(Math.min(1, f.t)); cam.position.lerpVectors(f.p, this.eye, e), cam.quaternion.slerpQuaternions(f.q, this.quat, e), (cam.fov = f.f + (this.fov - f.f) * e);
       if (f.t >= 1) this.from = null;
     } else cam.position.copy(this.eye), cam.quaternion.copy(this.quat), (cam.fov += (this.fov - cam.fov) * (stiff > 1e8 ? 1 : 1 - Math.exp(-dt * 8)));
+    this.clear(c);
     // The ground shakes
     const s = this.cast.fx.shake ** 2 * (this.mode === "map" ? 0 : 1);
     if (s > 0.0004) cam.position.x += Math.sin(time * 61) * s * 0.12, (cam.position.y += Math.sin(time * 73 + 1) * s * 0.12), cam.rotateZ(Math.sin(time * 47) * s * 0.03);

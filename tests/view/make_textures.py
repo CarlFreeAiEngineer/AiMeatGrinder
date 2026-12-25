@@ -7,6 +7,7 @@
 
 Two pictures per material: <name>.c.webp is the colour, <name>.n.webp holds the slope across (red),
 the slope down (green) and the height (blue). Usage: uv run make_textures.py [name ...]
+The word `sheets` as the only name redoes just the small sheets.
 """
 import sys
 from pathlib import Path
@@ -96,5 +97,22 @@ def make(name: str) -> None:
     print(name, (OUT / f"{name}.c.webp").stat().st_size // 1024, (OUT / f"{name}.n.webp").stat().st_size // 1024, "KB", flush=True)
 
 
-for name in sys.argv[1:] or M:
+# In the order of LAYERS in game/view/mesh.js
+ORDER = ["iron", "rust", "flesh", "membrane", "bone", "tread", "brick", "tile", "copper", "machine", "slab", "mince", "muscle", "hide", "chitin"]
+
+
+def sheets():
+    """All materials small on one sheet, five across: soon there on a slow line. 256 for the first picture, 512 for phones."""
+    for size, qc, qn in ((256, 72, 76), (512, 74, 76)):
+        for kind, q in (("c", qc), ("n", qn)):
+            sheet = np.zeros((size * 3, size * 5, 3), np.uint8)
+            for k, name in enumerate(ORDER):
+                y, x = k // 5 * size, k % 5 * size
+                sheet[y:y + size, x:x + size] = cv2.resize(cv2.imread(str(OUT / f"{name}.{kind}.webp")), (size, size), interpolation=cv2.INTER_AREA)
+            f = OUT / f"all{size}.{kind}.webp"
+            cv2.imwrite(str(f), sheet, [cv2.IMWRITE_WEBP_QUALITY, q]), print(f.name, f.stat().st_size // 1024, "KB")
+
+
+for name in [a for a in sys.argv[1:] if a != "sheets"] or ([] if sys.argv[1:] else M):
     make(name)
+sheets()

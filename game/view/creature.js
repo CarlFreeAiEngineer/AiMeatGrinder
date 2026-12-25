@@ -59,6 +59,15 @@ const TINTS = {
 const EYES = { hound: [1, 0.5, 0.08], brute: [1, 0.24, 0.04], stalker: [0.55, 1, 0.4], crawler: [1, 0.12, 0.06], wretch: [1, 0.85, 0.35] };
 const SCALE = { hound: 1.1, brute: 0.62, stalker: 1.0, crawler: 0.9, wretch: 1.25 };
 
+// Creatures sent by an AI carry a brand: lines of light burnt into the skin, in a colour of their own. Strays have none.
+const BRANDS = [[0.1, 0.62, 1], [1, 0.72, 0.1], [0.72, 0.28, 1], [1, 0.14, 0.5], [0.1, 1, 0.72]];
+export function brandOf(info) {
+  if (info.stray) return null;
+  let h = 7; for (const ch of String(info.name)) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  const c = BRANDS[h % BRANDS.length];
+  return { c, css: `rgb(${c.map((x) => Math.round(255 * Math.pow(0.18 + 0.82 * x, 0.6))).join(" ")})` };
+}
+
 export class Creature {
   constructor(info, geos) {
     this.id = info.id, this.info = info, this.body = info.body, this.geos = geos;
@@ -72,6 +81,8 @@ export class Creature {
     u.uEye.value.set(...EYES[info.body]), u.uVent.value.set(...(r.vent ?? [1, 0.33, 0.05])), u.uSeed.value = h(4) * 9, u.uScale.value = SCALE[info.body];
     u.uGroups.value = 1 | (h(5) < 0.7 ? 2 : 0) | (h(6) < 0.6 ? 4 : 0) | (h(8) < 0.6 ? 8 : 0) | (h(9) < 0.5 ? 16 : 0);
     if (h(10) < 0.12) u.uEye.value.set(0.4, 0.75, 1.2);
+    this.brand = brandOf(info), this.ghost = 0;
+    if (this.brand) u.uBrand.value.set(...this.brand.c), u.uEye.value.set(...this.brand.c).multiplyScalar(1.2).addScalar(0.12);
     this.P = Array.from({ length: n }, () => new V()), this.R = Array.from({ length: n }, () => new Q()), this.S = new Float32Array(n).fill(1);
     this.pos = new V(info.x, info.z, info.y), this.old = this.pos.clone(), this.vel = new V(), this.acc = new V(), this.a = info.a, this.spin = 0;
     this.speed = 0, this.phase = h(11), this.time = h(12) * 50, this.jaw = 0, this.look = new V(), this.lookAt = null, this.crouch = 0, this.tilt = new V(), this.tiltV = new V(), this.kick = 0, this.kickV = 0;
@@ -438,6 +449,7 @@ export class Creature {
     const s = this.size, c = Math.cos(this.a) * s, n = Math.sin(this.a) * s;
     this.mesh.matrix.set(c, 0, -n, this.pos.x, 0, s, 0, this.pos.y, n, 0, c, this.pos.z, 0, 0, 0, 1), this.mesh.matrixWorldNeedsUpdate = true;
     u.uShow.value = this.show, u.uHarm.value.set(this.hurt, this.bloody, this.burnt ?? 0, this.melt ?? 0);
+    u.uGhost.value += (this.ghost - u.uGhost.value) * 0.18, u.uBrand.value.w = this.dead ? 0 : 1;
     const blink = Math.sin(this.time * 0.7 + this.id * 3) > 0.985 ? 0.1 : 1;
     u.uGlow.value += ((this.dead ? 0 : blink * (this.attack ? 1.5 : 1)) - u.uGlow.value) * 0.25, u.uOpen.value = (this.op ?? 0) * (0.7 + 0.3 * Math.sin(this.time * 31));
     for (const k of [0, 1]) {
