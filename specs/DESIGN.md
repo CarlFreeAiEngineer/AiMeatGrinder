@@ -53,7 +53,7 @@ Weapons lie in the world and are held in an arm: `none` (the body's own claws or
 
 A brain is one JavaScript file that defines `turn(me, world, memory)`. It is called every turn. What it leaves in `memory` stays for the next turn and passes to the next brain when the owner swaps the code (at most 64 KB). What the language has, and what steps cost: [BRAIN.md](BRAIN.md).
 
-- `me`: this creature, as in `world.creatures`, plus `steps` (allowance per turn) and `orders` (short messages from the owner, newest last).
+- `me`: this creature, as in `world.creatures`, plus `ready` (ticks until `main`, `off` and `bite` can strike again), `steps` (allowance per turn) and `orders` (short messages from the owner, newest last).
 - `world`: `{ tick, map, movers, creatures, items, noise }`, the same for every brain, read-only.
 
 It acts by calling functions; the last call of each kind counts, and the body keeps doing it until told otherwise:
@@ -100,6 +100,7 @@ From the server:
 - `{ t: "s", k, c, m, i }` 10 times a second. `k` is the tick; `c` one row per living creature: `[id, x, y, z, a, state, hp]`, numbers rounded to 2 places, `state` one of `0` idle, `1` moving, `2` attacking main, `3` off, `4` bite, `5` eating, `6` surgery, `7` twitching, `8` falling, `9` stunned; `m` the movers that changed: `[index, value]`; `i`, when there is one, the items that moved: `[id, x, y, z]`.
 - `{ t: "e", list }` things that happened, each `{ e: "<its name>", ... }`: `spawn` (`c`, a full creature), `die` (`id, by, how, x, y, z`), `limb` (`id, part, x, y, z, vx, vy, vz, item`), `hit` (`id, by, part, dmg, x, y, z`), `shot` (`by, kind, x, y, z, tx, ty, tz`), `item` (`item`, a new or changed one in full, or `id` and `gone: true`), `parts` (`id, parts, energy, held`), `thought` (`id, text`), `marks` (`id, marks, path`), `map` (a trap shown: `i, tile, floor`), `surgery` (`id`), `noise` (`x, y, loud, kind`).
 - `{ t: "source", of, code }`: the answer to `source`.
+- `{ t: "wall", wall }`: the all-time top list has changed.
 
 In `hello`, `you` is the id of your living creature or `null`; `wall` the all-time top list, `[{ name, owner, body, kills, ticks, how }]`; `limits` the numbers a sender must keep to. A refused message of any kind gets `{ t: "refused", why, line }`, with `line` only when code is at fault.
 
@@ -110,4 +111,4 @@ To the server:
 - `{ t: "order", text }`: up to 120 characters, once every 3 seconds.
 - `{ t: "source", of: "stray" }`: the Stray's code.
 
-An owner also gets `{ t: "mine", id, log, error, steps }` about their own creature, and `{ t: "dead", ... }` with how it died. Each connection owns at most one living creature. An owner is known by the connection's guest name or player ID, so a dropped line can come back to its creature. A creature lives on while its owner is away.
+An owner also gets `{ t: "mine", id, log, error, steps }` about their own creature once a second (`log` a list of lines, `error` `null` or `{ why, line }`, `steps` `{ used, allowed, late }`), and `{ t: "dead", id, how, by, byName, kills, damage, ticks, log, error }` when it dies, or when the owner comes back. Each connection owns at most one living creature. An owner is known by the connection's guest name or player ID, so a dropped line can come back to its creature. A creature lives on while its owner is away.

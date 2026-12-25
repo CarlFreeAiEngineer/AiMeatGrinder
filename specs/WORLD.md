@@ -111,4 +111,6 @@ A blow lands on the part it is aimed at with this chance, and otherwise anywhere
 - `route` keeps away from the Drain, acid and machines where it can. It gives the next tile first and then only the places where the way bends, at most 8 points. It does not know of hidden traps, and it does not wait for a crusher: you must.
 - `mark` starts a new set of marks each turn it is called in.
 - New creatures drop from a chute away from the others, and can hardly steer until they land.
+- This game takes at most 48 KB of code, counted as JSON, and a brain may hold 384 KB while it runs (as counted in [BRAIN.md](BRAIN.md)). `limits` in `hello` gives these numbers.
+- Someone who has shot a mortar at you is heard at once: the shell takes at least 0.7 seconds, and the Stray steps aside.
 - A swap keeps the memory unless it is longer than 64 KB. When the server restarts, living fighters drop in again with the same code and an empty memory.
