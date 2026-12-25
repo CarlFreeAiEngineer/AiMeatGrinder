@@ -1,0 +1,66 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["playwright"]
+# ///
+"""Look at the display with a real graphics chip and no window, and take pictures.
+
+Usage: uv run look.py [--url URL] [--size 1440x900] [--phone] [--q high|medium|low] [--out prefix] step ...
+Steps, in order:  wait:3   key:m   shot:name   eval:javascript   js:file.js   stats
+Without --url it serves this repository and opens the stand-in server (?fake).
+"""
+import argparse, functools, http.server, json, sys, threading, time
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parents[2]
+SHOTS = Path(__file__).with_name("shots")
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".js": "text/javascript", ".webp": "image/webp"}
+    def log_message(self, *a): pass
+    def end_headers(self): self.send_header("Cache-Control", "no-store"); super().end_headers()
+
+
+def serve() -> int:
+    s = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
+    threading.Thread(target=s.serve_forever, daemon=True).start()
+    return s.server_address[1]
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("--url"), p.add_argument("--size", default="1440x900"), p.add_argument("--phone", action="store_true"), p.add_argument("--q", default="")
+    p.add_argument("--query", default=""), p.add_argument("steps", nargs="*")
+    a = p.parse_args()
+    w, h = map(int, a.size.split("x"))
+    base = a.url or f"http://127.0.0.1:{serve()}/game/index.html?fake"
+    url = base + ("&" if "?" in base else "?") + "test" + (f"&q={a.q}" if a.q else "") + (f"&{a.query}" if a.query else "")
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(channel="chromium", headless=True, args=["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required", "--mute-audio"])
+        c = b.new_context(viewport={"width": 390, "height": 844} if a.phone else {"width": w, "height": h}, device_scale_factor=2 if a.phone else 1, is_mobile=a.phone, has_touch=a.phone)
+        page = c.new_page()
+        page.on("console", lambda m: print("console", m.type, m.text[:1500]) if m.type in ("error", "warning") else print("log", m.text[:600]) if m.type == "log" else None)
+        page.on("pageerror", lambda e: print("PAGE ERROR", str(e)[:1500], (e.stack or "")[:600]))
+        t = time.time()
+        page.goto(url)
+        try:
+            page.wait_for_function("globalThis.grinder?.ready", timeout=60000)
+            print(f"ready in {time.time() - t:.1f} s")
+        except Exception as e:
+            print("NOT READY", str(e)[:200])
+        SHOTS.mkdir(exist_ok=True)
+        for s in a.steps or ["wait:2", "shot:look"]:
+            k, _, v = s.partition(":")
+            if k == "wait": page.wait_for_timeout(float(v) * 1000)
+            elif k == "key": page.keyboard.press(v)
+            elif k == "shot": page.screenshot(path=str(SHOTS / f"{v}.jpg"), type="jpeg", quality=88)
+            elif k == "eval": print(json.dumps(page.evaluate(v))[:3000])
+            elif k == "js": print(json.dumps(page.evaluate(Path(v).read_text(encoding="utf-8")))[:3000])
+            elif k == "tap": page.click(v)
+            elif k == "stats": print(json.dumps(page.evaluate("grinder.stats()")))
+        b.close()
+
+
+main()
