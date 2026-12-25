@@ -1,0 +1,97 @@
+# How the parts fit together
+
+This page is the agreement between the parts. Change it together with the code.
+
+## Limits set by Endless Mind
+
+The game server (`game/game.js` and what it imports) runs sealed: no files, no network, no other programs, 128 MB of memory or whatever the host gives, and at most half of one processor measured over 30 seconds. A message is at most 64 KB of JSON. It rests after 60 seconds with nobody connected. Everything it needs must be plain JavaScript modules inside `game/`. Aim to use no more than a quarter of one processor with 50 creatures.
+
+## Units
+
+Metres and radians. `x` goes right and `y` goes down on the map; `z` is up. Angle 0 faces +x and turning clockwise on the map makes it bigger. A tile is 2 m square. The world advances 20 times a second (a tick). Brains are given a turn every second tick, 10 times a second.
+
+## The map
+
+`{ w, h, tiles, floor, links }`. `tiles` is a string of `w*h` characters, row by row; `floor` an array of heights in metres, one per tile.
+
+| Tile | What it is                                                                     |
+| ---- | ------------------------------------------------------------------------------ |
+| `#`  | Wall, solid to the ceiling (ceilings are 6 m above the highest floor nearby)   |
+| `.`  | Floor                                                                          |
+| `~`  | Acid: hurts while you stand in it                                              |
+| `D`  | Door: opens when a creature is near, closes behind it, and crushes             |
+| `L`  | Lift: its floor moves between two heights                                      |
+| `C`  | Crusher: the ceiling comes down on a rhythm                                    |
+| `S`  | Saw track: a blade runs along these tiles                                      |
+| `G`  | The Grinder: the turning drain in the middle; it drags you in and kills        |
+| `F`  | Furnace vent: a jet of fire on a rhythm                                        |
+
+A creature can step up 0.6 m and drop any distance; a drop of more than 4 m hurts. A **trap** is a tile that looks like `.` in the map everyone is sent, until it kills or maims someone; then the map everyone sees changes.
+
+`movers` in each snapshot gives the present state of everything that moves: doors, lifts, crushers, saws, vents, the drain.
+
+## Creatures
+
+Five bodies: `hound` (four legs, fast, bites), `brute` (huge, slow, two fists), `stalker` (tall, thin, long blade arms), `crawler` (low, six legs, takes little damage from the front), `wretch` (man-sized, weak, carries any weapon best). A body has parts, each with its own health: `head`, `body`, `armL`, `armR`, `legs` (a number remaining). A part at zero comes off and lies on the floor. Losing legs slows; losing an arm drops what it held; losing the head or the body kills.
+
+`energy` runs from 0 to 100. Moving, attacking and extra thinking use it. At 0 the creature starves (slow damage). Eating a corpse or a loose part restores energy and some health.
+
+Weapons lie in the world and are held in an arm: `none` (the body's own claws or teeth), `cleaver`, `nailgun`, `scatter` (short range, wide), `lance` (slow, pierces everything in a line), `mortar` (thrown over walls). Ranged weapons use ammo.
+
+## A brain
+
+A brain is one JavaScript file that defines `turn(me, world, memory)`. It is called every turn. What it leaves in `memory` stays for the next turn and passes to the next brain when the owner swaps the code (at most 64 KB).
+
+- `me`: this creature, as in `world.creatures`, plus `steps` (allowance per turn) and `orders` (short messages from the owner, newest last).
+- `world`: `{ tick, map, movers, creatures, items, noise }`, the same for every brain, read-only.
+
+It acts by calling functions; the last call of each kind counts, and the body keeps doing it until told otherwise:
+
+| Call                     | What it does                                                                |
+| ------------------------ | --------------------------------------------------------------------------- |
+| `move(x, y)`             | Push that way, as a vector no longer than 1; `move(0, 0)` stops             |
+| `face(angle)`            | Turn toward an angle                                                        |
+| `attack(kind)`           | `"main"`, `"off"`, `"bite"` or `"none"`                                     |
+| `use()`                  | Pick up, eat, or work a switch, whichever is nearest                        |
+| `drop()`                 | Let go of what is held                                                      |
+| `think(text)`            | A public thought, up to 80 characters                                       |
+| `mark(kind, x, y)`       | A public mark: `"target"`, `"fear"`, `"goal"`; up to 8                      |
+| `path(points)`           | The public planned route, up to 16 points `{x, y}`                          |
+| `route(x, y)`            | Returns the next points on the shortest safe way there; costs 500 steps     |
+| `sees(x, y)`             | True if nothing solid is between here and there; costs 20 steps             |
+| `buy(steps)`             | Buy extra steps this turn with energy: 1 energy for 2000 steps              |
+| `rand()`                 | A number from 0 to 1                                                        |
+| `log(text)`              | Private: goes to the owner only                                             |
+
+**Steps.** Each turn a brain gets 4000 steps. A turn that has not finished is paused, not stopped: it carries on next turn with a new allowance, and it does not see the newer world until it finishes. A brain that throws an error is dead: the body twitches until the owner sends another.
+
+**A swap** freezes the creature for 2 seconds (40 ticks), and everyone sees `surgery` on it.
+
+## `game/brain/vm.js`
+
+```
+compile(source) -> Program                       // throws BrainError { message, line }
+new Brain(program, { calls, memory, seed })      // calls: { name: { cost, fn(args) -> value } }
+brain.turn(args, steps) -> { done, used, error } // done false: paused, call again with args ignored
+brain.memory() -> plain JSON
+share(data) -> a read-only value many brains can be given in `args` without copying
+```
+
+## Messages
+
+The display and an owner's AI use the same line, `<base>endlessmind/play` (a WebSocket), and get the same news.
+
+From the server:
+
+- `{ t: "hello", you, map, items, creatures, movers, wall, limits }` once. `creatures` are full: `{ id, name, owner, body, stray, x, y, z, a, hp, parts, energy, held, kills, born, thought, marks, path, state }`.
+- `{ t: "s", k, c, m }` 10 times a second. `k` is the tick; `c` one row per living creature: `[id, x, y, z, a, state, hp]`, numbers rounded to 2 places, `state` one of `0` idle, `1` moving, `2` attacking main, `3` off, `4` bite, `5` eating, `6` surgery, `7` twitching, `8` falling, `9` stunned; `m` the movers that changed: `[index, value]`.
+- `{ t: "e", list }` things that happened: `spawn` (a full creature), `die` (`id, by, how, x, y, z`), `limb` (`id, part, x, y, z, vx, vy, vz, item`), `hit` (`id, by, part, dmg, x, y, z`), `shot` (`by, kind, x, y, z, tx, ty, tz`), `item` (added or gone), `parts` (`id, parts, energy, held`), `thought` (`id, text`), `marks` (`id, marks, path`), `map` (a trap shown: `i, tile, floor`), `surgery` (`id`), `noise`.
+
+To the server:
+
+- `{ t: "enter", name, body, code }`: put a creature in, or answer `{ t: "refused", why, line }`.
+- `{ t: "swap", code }`: new code for a living creature.
+- `{ t: "order", text }`: up to 120 characters, once every 3 seconds.
+- `{ t: "source", of: "stray" }`: the Stray's code.
+
+An owner also gets `{ t: "mine", id, log, error, steps }` about their own creature, and `{ t: "dead", ... }` with how it died. Each connection owns at most one living creature. An owner is known by the connection's guest name or player ID, so a dropped line can come back to its creature. A creature lives on while its owner is away.
