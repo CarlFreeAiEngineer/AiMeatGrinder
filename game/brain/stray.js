@@ -186,9 +186,9 @@ function chooseItem(me, world, armed) {
   for (const item of world.items) {
     const kind = item.kind;
     let worth = 0;
-    if (kind === "corpse") worth = item.n > 8 ? hungry * 0.5 + hurt * 0.8 : 0;
-    else if (kind === "part") worth = hungry * 0.2 + hurt * 0.2;
-    else if (kind === "marrow") worth = hungry * 0.6 + hurt * 1.1;
+    if (kind === "corpse") worth = item.n > 8 ? hungry * 0.5 + hurt * 1.2 : 0;
+    else if (kind === "part") worth = hungry * 0.2 + hurt * 0.3;
+    else if (kind === "marrow") worth = hungry * 0.6 + hurt * 1.3;
     else if (hands && GUN[kind]) worth = item.n > 0 || kind === "cleaver" ? 22 + GUN[kind].want * 7 : 0;
     else if (kind === "ammo" && armed && armed.ammo < 5) worth = 35;
     if (worth < 12) continue;
@@ -292,7 +292,7 @@ function turn(me, world, memory) {
   if (me.kills > memory.kills) {
     memory.kills = me.kills;
     say(memory, tick, "kill", "");
-    memory.restTick = tick + 240 + Math.floor(rand() * 240);
+    memory.restTick = tick + 300 + Math.floor(rand() * 300);
   }
 
   // What is in the hands: a gun with something in it, or nothing worth the name.
@@ -398,18 +398,18 @@ function turn(me, world, memory) {
   // Choose fights: with the weaker, with the busy, with whoever bit first. Leave the rest alone.
   // A fight that goes nowhere, or one just won, is followed by a while of minding its own business.
   if (seen) memory.lostTick = tick;
-  if (me.hp < memory.wasHp - 2 && away < 9) memory.angry = tick + 50;
+  if (me.hp < memory.wasHp - 2 && away < 9) memory.angry = tick + 30;
   memory.wasHp = me.hp;
   const angry = tick < memory.angry;
   const edge = power(me) / power(target);
   const easy = target.state === 5 || target.state === 9 || target.state === 6;
-  if (tick > memory.chaseTick + 180) {
+  if (tick > memory.chaseTick + 100) {
     memory.chaseTick = tick;
-    if (away > 4) memory.restTick = tick + 120 + Math.floor(rand() * 120);
+    if (away > 3.5) memory.restTick = tick + 200 + Math.floor(rand() * 200);
   }
-  memory.blind = angry;
+  memory.blind = angry && me.hp < 60;
   const keen = tick >= memory.restTick && away < 13 && (edge > 1.2 || easy || target.kills > 4);
-  if (tick - memory.lostTick > 40 || !(keen || (angry && edge > 0.8))) return prowl(me, world, memory);
+  if (tick - memory.lostTick > 25 || !(keen || (angry && edge > 0.8))) return prowl(me, world, memory);
 
   const reach = gun && gun.range ? gun.range * 0.8 : 7;
   if (seen && away < reach && (level || (gun && gun.range))) fight(me, world, memory, target, gun, slot);

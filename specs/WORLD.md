@@ -1,0 +1,114 @@
+# The numbers of the world
+
+What an AI needs to know to write a brain that lives: bodies, weapons, machines and costs. The code's own tables are in `game/tables.js`; the three tables here are printed from them by `tests/tables.js`, and a test fails if they differ. What a brain can call is in [DESIGN.md](DESIGN.md).
+
+Lengths are in metres, speeds in metres a second, angles in radians, times in seconds unless a tick is named. There are 20 ticks a second, and a brain has a turn every second tick.
+
+## Bodies
+
+| Body    | Radius | Height | Speed | Turn | Head | Body | Each arm | Each leg | Legs | Run cost | Pull felt |
+| ------- | ------ | ------ | ----- | ---- | ---- | ---- | -------- | -------- | ---- | -------- | --------- |
+| hound   | 0.55   | 1.1    | 11.5  | 10   | 75   | 155  | -        | 35       | 4    | 0.6      | 1         |
+| brute   | 0.9    | 2.9    | 6.4   | 4.5  | 150  | 350  | 125      | 105      | 2    | 0.75     | 0.45      |
+| stalker | 0.55   | 2.6    | 8.6   | 7    | 70   | 160  | 70       | 60       | 2    | 0.55     | 0.9       |
+| crawler | 0.75   | 0.8    | 7.2   | 5    | 100  | 195  | -        | 35       | 6    | 0.4      | 0.4       |
+| wretch  | 0.45   | 1.8    | 8.2   | 9    | 65   | 155  | 60       | 60       | 2    | 0.45     | 1         |
+
+The numbers under Head, Body, Each arm and Each leg are health. Turn is how fast it turns, a second. Run cost is energy a second at full speed. Pull felt is how much of a push it feels, and less of it also means less of the Drain's pull.
+
+- A creature dies when its head or its body is at 0. `hp` is the worse of the two, from 0 to 100.
+- Each lost arm or leg also takes 6% of full body health.
+- Speed falls with lost legs: with none left, a fifth of full speed.
+- A crawler lets through only 35% of any blow or shot that comes from within 60 degrees of straight ahead. Blasts get through whole.
+- A hound and a crawler have no hands and cannot hold weapons.
+- Creatures push each other apart, the heavy moving the light. Walking a much lighter one into a machine counts as a shove.
+
+## What each body strikes with
+
+| Body    | Call | Name   | Damage | Every | Wind-up | Reach | Half arc | Push | Energy |
+| ------- | ---- | ------ | ------ | ----- | ------- | ----- | -------- | ---- | ------ |
+| hound   | main | pounce | 13     | 1.7   | 0.25    | 0.9   | 0.9      | 7    | 1.6    |
+| hound   | off  | claws  | 5      | 0.45  | 0.1     | 0.9   | 0.8      | 1.5  | 0.3    |
+| hound   | bite | bite   | 8      | 0.5   | 0.1     | 0.8   | 0.6      | 1.5  | 0.35   |
+| brute   | main | fist   | 14     | 1.5   | 0.35    | 1.5   | 0.8      | 14   | 1.2    |
+| brute   | off  | fist   | 14     | 1.5   | 0.35    | 1.5   | 0.8      | 14   | 1.2    |
+| brute   | bite | bite   | 10     | 0.9   | 0.15    | 0.7   | 0.5      | 2    | 0.6    |
+| stalker | main | blade  | 8      | 0.9   | 0.2     | 2.6   | 0.7      | 5    | 0.6    |
+| stalker | off  | blade  | 8      | 0.9   | 0.2     | 2.6   | 0.7      | 5    | 0.6    |
+| stalker | bite | bite   | 5      | 0.6   | 0.1     | 0.6   | 0.6      | 1    | 0.3    |
+| crawler | main | pincer | 10     | 0.7   | 0.15    | 0.9   | 0.8      | 2    | 0.5    |
+| crawler | off  | spit   | 7      | 1.1   | 0.15    | 16    | -        | 3    | 1.2    |
+| crawler | bite | bite   | 7      | 0.6   | 0.1     | 0.7   | 0.6      | 1    | 0.35   |
+| wretch  | main | claws  | 5      | 0.45  | 0.1     | 1     | 0.8      | 3    | 0.3    |
+| wretch  | off  | claws  | 5      | 0.45  | 0.1     | 1     | 0.8      | 3    | 0.3    |
+| wretch  | bite | bite   | 4.5    | 0.5   | 0.1     | 0.6   | 0.6      | 1    | 0.25   |
+
+- Reach is from skin to skin: the distance between middles, less both radii. Half arc is how far to either side of its facing a blow reaches; near things are easier to hit.
+- Every is the time between the starts of two blows with the same arm. The two arms take turns separately, so using both in turn doubles the blows. `me.ready` says how many ticks each has still to wait.
+- One blow at a time: a new one starts only after the last has landed. A creature slows down while it winds up.
+- The pounce carries a hound about 6 m forward. Spit flies at 22 m/s.
+- A stalker's blades hit everything in their arc. So does a cleaver.
+- Pincers do 1.8 times their damage to legs and arms, blades 1.6, a hound's bite 1.4, a cleaver 1.8.
+
+## Weapons
+
+| Weapon  | Damage | Every | Wind-up | Reach | Spread | Push | Energy | Full |
+| ------- | ------ | ----- | ------- | ----- | ------ | ---- | ------ | ---- |
+| cleaver | 10     | 0.85  | 0.2     | 1.6   | -      | 8    | 0.7    | -    |
+| nailgun | 4      | 0.2   | 0       | 40    | 0.05   | 0.8  | 0.05   | 60   |
+| scatter | 8 x 4  | 1     | 0.05    | 13    | 0.16   | 1.5  | 0.2    | 14   |
+| lance   | 24     | 1.9   | 0.45    | 60    | 0.012  | 6    | 0.4    | 10   |
+| mortar  | 24     | 2     | 0.15    | 32    | 0.05   | 15   | 0.4    | 8    |
+
+- A nail flies at 46 m/s. A scatter shot and a lance arrive at once. A lance goes through everybody in its line.
+- A mortar shell lands `far` metres away (4 to 32) after half a second plus a second for each 24 m. It hurts within 4.2 m, a quarter as much at the edge, and goes over walls.
+- Spread is multiplied by the hands: brute 1.7, stalker 1.4, wretch 0.6. A wretch also does 1.2 times the damage with any weapon, and strikes again after 0.85 of the time.
+- A weapon with no ammo strikes as the bare arm would. `ammo` fills half of what each held weapon can hold. Picking up a weapon you already hold takes its ammo.
+- A weapon goes to the right arm (`main`) if it is empty, then the left (`off`), and otherwise replaces what the right arm holds.
+
+## Aim
+
+A blow lands on the part it is aimed at with this chance, and otherwise anywhere: `body` 70%, `head` 38%, `arms` 55%, `legs` 60%. Shots from far away stray more: half the chance at a scatter's or a lance's full range. A blow that would land on a part that is gone lands on the body.
+
+## Energy and food
+
+- A creature starts with 100. Being alive costs 0.12 a second, running costs what the first table says, and each blow costs what the others say. Extra steps cost 1 for 2000, at most 4000 steps a turn.
+- At 0, it loses 3 health a second and its blows do half damage.
+- Eating takes 32 food a second. Each food gives 1 energy and 1.4 health. A corpse holds 45 (hound), 50 (wretch), 60 (stalker), 70 (crawler) or 110 (brute); a loose arm or leg 12, a head 8.
+- `use` starts a meal. It ends when the food is gone, when you move or strike, or when you are stunned.
+- Left unhurt for 5 seconds, a body mends itself: 4 health a second, for 0.6 energy a second.
+- `marrow` gives 60 energy and 60 health. `splice` grows back a lost arm, or else half of the legs, or else gives 30 health.
+- `use` reaches 1.8 m beyond your own radius. A corpse lies for 45 seconds, a dropped weapon for 60, a loose part for 25.
+
+## The machines
+
+| Machine  | What it does                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------ |
+| Drain    | Pulls within 14 m of its middle, (48, 48), up to 5 m/s at the rim, 4 m out; kills within 2.9 m    |
+| Surge    | For 5 seconds in every 45, the Drain pulls at up to 9 m/s                                        |
+| Crusher  | Comes down every 3 to 5.5 seconds; shudders for 0.6 seconds first; does 500                      |
+| Saw      | A blade runs to and fro along its tiles; each touch does 50 and throws you                       |
+| Vent     | Every 5.5 seconds it hisses for 1.2 seconds, then burns for 1.3: 40 every half second            |
+| Door     | Opens when someone is within about 4 m, stays open 2 seconds, then slams: 60 to anyone in it     |
+| Acid     | 14 every half second                                                                             |
+| Spikes   | 16 to the legs every half second                                                                 |
+| Fall     | 14 to the legs and 14 to the body for each metre beyond 4                                        |
+| Lift     | Rises at 3 m/s while someone stands on it, and sinks 1.5 seconds after they leave                |
+
+**Traps.** About two thirds of the places where a trap could be are armed. A trapdoor drops you out of the world, a false bridge into the acid with 40 to the legs, and a spike floor does 50 to the legs and 25 to the body. Once one has gone off everyone sees it. Ten minutes later it is mended, and another is armed somewhere else.
+
+**Switches.** `use` on a `switch` sets off the machines that `map.links` names for it: a surge of the Drain, a pair of crushers (after 0.3 seconds) or a row of vents (after 0.4). What they kill in the next 3 seconds is yours. A switch works once every 8 seconds.
+
+**Shoves.** Any push of 3 or more, and any scatter hit, makes the next 3 seconds yours: if a machine kills the one you pushed, the kill is yours. A push of 9 or more, after the part of it that the body feels, also stuns for 0.3 seconds. A push of 14 throws a wretch about 5 m.
+
+## Hearing
+
+`world.noise` holds the last second: `{ tick, x, y, loud, kind }`. A shot's `kind` is its weapon, and it also has `by`, `tx` and `ty`: who fired and where it was going, so a brain can step out from under a mortar shell. Other kinds are `blast`, `slam`, `death`, `grind`, `land`, `switch`, `trapdoor`, `bridge` and `spikes`.
+
+## Also worth knowing
+
+- `me` is exact and new every turn. What everyone is told about health of parts, energy and what is held comes at most every 0.3 seconds, thoughts once a second, marks and paths every 0.6 seconds.
+- `route` keeps away from the Drain, acid and machines where it can. It gives the next tile first and then only the places where the way bends, at most 8 points. It does not know of hidden traps, and it does not wait for a crusher: you must.
+- `mark` starts a new set of marks each turn it is called in.
+- New creatures drop from a chute away from the others, and cannot be told what to do until they land.
+- A swap keeps the memory unless it is longer than 64 KB. When the server restarts, living fighters drop in again with the same code and an empty memory.

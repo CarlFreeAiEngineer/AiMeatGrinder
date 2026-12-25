@@ -24,23 +24,23 @@ const add = () => {
   minds.set(creature.id, mind(world, creature, program, {}));
 };
 
-/** @type {Record<string, number>} */
-const causes = {}, killsBy = {}, deathsBy = {}, lives = {}, livedTicks = {};
+/** @returns {Record<string, number>} */
+const table = () => ({});
+const causes = table(), killsBy = table(), deathsBy = table(), livedTicks = table();
 /** @type {Map<number, { x: number, y: number, still: number }>} */
 const places = new Map();
-const count = (/** @type {Record<string, number>} */ table, /** @type {string} */ key, n = 1) => (table[key] = (table[key] ?? 0) + n);
+const count = (/** @type {Record<string, number>} */ into, /** @type {string} */ key) => (into[key] = (into[key] ?? 0) + 1);
 let deaths = 0, shoves = 0, life = 0, seen = 0, fighting = 0, moving = 0, eating = 0, stuck = 0, stuckMost = 0, quiet = 0, lastHit = 0, longestQuiet = 0;
 let steps = 0, turns = 0, late = 0, errors = 0, bytes = 0, worst = 0, worldMs = 0, mindMs = 0;
 /** @type {number[]} */
 const oldest = [];
 const began = performance.now();
-const cpu = () => performance.now();
 
 for (let tick = 0; tick < minutes * 60 * RATE; tick++) {
   if (minds.size < CREATURES && tick % 4 === 0) add();
-  const t0 = cpu();
+  const t0 = performance.now();
   step(world);
-  const t1 = cpu();
+  const t1 = performance.now();
   if (world.tick % 2 === 0) {
     publish(world);
     const list = world.events.splice(0);
@@ -53,7 +53,7 @@ for (let tick = 0; tick < minutes * 60 * RATE; tick++) {
       if (mine.error && errors++ < 3) console.log("A Stray's brain broke:", mine.error);
     }
   }
-  const t2 = cpu();
+  const t2 = performance.now();
   worldMs += t1 - t0, mindMs += t2 - t1, worst = Math.max(worst, t2 - t0);
   for (const { creature, by, how } of world.deaths.splice(0)) {
     deaths++;
@@ -89,7 +89,7 @@ for (let tick = 0; tick < minutes * 60 * RATE; tick++) {
 }
 
 const percent = (/** @type {number} */ n, /** @type {number} */ of) => ((100 * n) / (of || 1)).toFixed(1) + "%";
-const sorted = (/** @type {Record<string, number>} */ table, /** @type {number} */ of) => Object.entries(table).sort((a, b) => b[1] - a[1]).map(([key, n]) => `${key} ${n} (${percent(n, of)})`).join(", ");
+const sorted = (/** @type {Record<string, number>} */ of, /** @type {number} */ all) => Object.entries(of).sort((a, b) => b[1] - a[1]).map(([key, n]) => `${key} ${n} (${percent(n, all)})`).join(", ");
 const byMachine = MACHINES.reduce((sum, how) => sum + (causes[how] ?? 0), 0);
 const busy = performance.now() - began;
 console.log(`seed ${seed}, ${minutes} minutes, ${CREATURES} creatures, ${world.map.areas.map((a) => a.name).join(", ")}`);

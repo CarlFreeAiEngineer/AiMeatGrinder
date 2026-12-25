@@ -7,7 +7,7 @@
 import { DRAIN, makeDistrict, SIZE, STEP_UP, TILE } from "./map.js";
 import { pick, seeded } from "./random.js";
 import { wayFinder } from "./route.js";
-import { AIM, ANYWHERE, BODIES, DT, EAT, ENERGY, FOOD, HAZARD, MARROW, PULL, RATE, REACH_USE, ROT, SHOVE, SURGERY, SWITCH, WEAPONS, WRETCH } from "./tables.js";
+import { AIM, ANYWHERE, BODIES, DT, EAT, ENERGY, FOOD, HAZARD, KNIT, MARROW, PULL, RATE, REACH_USE, ROT, SHOVE, SURGERY, SWITCH, WEAPONS, WRETCH } from "./tables.js";
 
 export const STATE = { idle: 0, moving: 1, main: 2, off: 3, bite: 4, eating: 5, surgery: 6, twitching: 7, falling: 8, stunned: 9 };
 const GRAVITY = 22;
@@ -29,7 +29,7 @@ const MACHINES = new Set(["grinder", "crusher", "saw", "fire", "acid", "door", "
  *   main: Held | null, off: Held | null, kills: number, strayKills: number, shoves: number, damage: number, born: number,
  *   wantX: number, wantY: number, wantA: number | null, attack: { slot: Slot, aim: string, far: number } | null,
  *   ready: Record<Slot, number>, swing: { slot: Slot, attack: import("./tables.js").Attack, tick: number, aim: string, far: number } | null, show: number, shown: number,
- *   eats: number, stun: number, frozen: number, dead: boolean, twitch: boolean, sawn: number, shove: { by: number, tick: number } | null,
+ *   eats: number, hurtAt: number, stun: number, frozen: number, dead: boolean, twitch: boolean, sawn: number, shove: { by: number, tick: number } | null,
  *   thought: string, marks: { kind: string, x: number, y: number }[], path: Point[], fresh: { parts: boolean, thought: boolean, marks: boolean },
  *   told: { parts: Parts, energy: number, held: { main: Held | null, off: Held | null }, thought: string, marks: { kind: string, x: number, y: number }[], path: Point[], partsAt: number, thoughtAt: number, marksAt: number },
  * }} Creature `head`, `trunk`, `armL`, `armR` and `legs` are health; `told` is what everyone has been told
@@ -260,7 +260,7 @@ function runMachines(world) {
       if (before < 1 && mover.v === 1) {
         for (const c of [...creatures.values()]) if (on(c)) hurt(world, c, "body", HAZARD.crusher, blame(world, c, machine), "crusher");
       }
-      for (const i of mover.tiles) world.solid[i] = mover.v > 0.5 ? 1 : 0;
+      for (const i of mover.tiles) world.solid[i] = mover.v > 0.6 ? 1 : 0;
     } else if (mover.kind === "saw") {
       const t = ((tick + phase) % period) / period;
       mover.v = t < 0.5 ? t * 2 : 2 - t * 2;
@@ -468,6 +468,7 @@ function hurt(world, c, part, dmg, by, how) {
   const from = world.creatures.get(by);
   if (from) from.damage += dmg;
   c.fresh.parts = true;
+  c.hurtAt = world.tick;
   if (part === "head") c.head -= dmg;
   else if (part === "legs") {
     const before = Math.ceil(c.legs / c.table.leg);
@@ -530,6 +531,9 @@ function attackOf(c, slot) {
   return c.table[slot];
 }
 
+/** What is held for this slot. @param {Creature} c @param {Slot} slot */
+const heldFor = (c, slot) => (slot === "bite" ? null : c[slot]);
+
 /** Start the blow a creature was told to strike, if it is ready, and land the one it started. @param {World} world @param {Creature} c */
 function strike(world, c) {
   const { tick } = world;
@@ -538,7 +542,7 @@ function strike(world, c) {
     const attack = attackOf(c, slot);
     if (attack && tick >= c.ready[slot]) {
       c.eats = 0;
-      const skilled = c.body === "wretch" && c[slot] !== null;
+      const skilled = c.body === "wretch" && heldFor(c, slot);
       c.ready[slot] = tick + Math.round(attack.cool * (skilled ? WRETCH.cool : 1));
       c.energy = Math.max(0, c.energy - attack.energy);
       c.swing = { slot, attack, tick: tick + attack.wind, aim: c.attack.aim, far: c.attack.far };
@@ -554,13 +558,13 @@ function strike(world, c) {
   if (!c.swing || tick < c.swing.tick) return;
   const { slot, attack, aim, far } = c.swing;
   c.swing = null;
-  const held = attack.ammo ? c[slot] : null;
-  if (attack.ammo) {
+  const held = heldFor(c, slot);
+  if (attack.ammo && slot !== "bite") {
     if (!held || held.kind !== attack.how || held.ammo <= 0) return;
     c[slot] = { ...held, ammo: held.ammo - 1 };
     c.fresh.parts = true;
   }
-  const dmg = attack.dmg * (c.body === "wretch" && c[slot] ? WRETCH.dmg : 1) * (c.energy > 0 ? 1 : 0.5);
+  const dmg = attack.dmg * (c.body === "wretch" && held ? WRETCH.dmg : 1) * (c.energy > 0 ? 1 : 0.5);
   if (attack.reach !== undefined) swing(world, c, attack, dmg, aim);
   else shoot(world, c, attack, dmg, aim, far);
 }
@@ -733,7 +737,7 @@ export function spawn(world, who) {
     head: table.head, trunk: table.body, armL: table.arm, armR: table.arm, legs: table.leg * table.legs, energy: 100,
     main: null, off: null, kills: 0, strayKills: 0, shoves: 0, damage: 0, born: world.tick,
     wantX: 0, wantY: 0, wantA: null, attack: null, ready: { main: 0, off: 0, bite: 0 }, swing: null, show: 0, shown: 0,
-    eats: 0, stun: 0, frozen: 0, dead: false, twitch: false, sawn: 0, shove: null,
+    eats: 0, hurtAt: 0, stun: 0, frozen: 0, dead: false, twitch: false, sawn: 0, shove: null,
     thought: "", marks: [], path: [], fresh: { parts: false, thought: false, marks: false },
     told: { parts: partsOf(/** @type {any} */ ({ head: table.head, trunk: table.body, armL: table.arm, armR: table.arm, legs: table.leg * table.legs, table })), energy: 100, held: { main: null, off: null }, thought: "", marks: [], path: [], partsAt: 0, thoughtAt: -100, marksAt: -100 },
   };
@@ -843,7 +847,13 @@ function live(world, c) {
   if (awake) strike(world, c);
   c.energy = Math.max(0, c.energy - (ENERGY.rest + (table.move * Math.hypot(c.vx, c.vy)) / table.speed) * DT);
   if (c.energy === 0 && (tick + c.id) % HAZARD.every === 0) hurt(world, c, "body", (ENERGY.starve * HAZARD.every) / RATE, 0, "starved");
-  if (c.eats && !c.dead) eat(world, c);
+  if (c.dead) return;
+  if (c.energy > 0 && tick - c.hurtAt > KNIT.after && healthOf(c) < 100) {
+    heal(c, KNIT.heal * DT);
+    c.energy = Math.max(0, c.energy - KNIT.energy * DT);
+    c.fresh.parts = true;
+  }
+  if (c.eats) eat(world, c);
 }
 
 /** One tick's mouthful. @param {World} world @param {Creature} c */
