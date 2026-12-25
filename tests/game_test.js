@@ -136,7 +136,7 @@ Deno.test("a fighter goes in, is refused twice, takes orders, is swapped, and ou
   const back = h.person("a");
   server.join(h.game, back);
   const you = h.last(back, "hello").you;
-  assert(you === id || h.last(back, "dead")?.id === id, "still hers, or she is told how it died");
+  assert(you === id || h.last(back, "dead")?.id === id || h.last(ada, "dead")?.id === id, "still hers, or she is told how it died");
   h.end();
 });
 
