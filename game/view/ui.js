@@ -25,7 +25,9 @@ export class Glass {
     for (const [id, mode] of [["b-direct", "direct"], ["b-map", "map"], ["b-follow", "follow"], ["b-eyes", "eyes"]]) $(id).onclick = () => watch.set(mode);
     $("b-prev").onclick = () => watch.next(-1), ($("b-next").onclick = () => watch.next(1));
     $("b-sound").onclick = () => this.sound();
-    $("board-t").onclick = () => $("board").classList.toggle("open");
+    this.ever = false, (this.wall = []);
+    // The heading turns the list over: those alive now, then the best there ever were
+    $("board-t").onclick = () => { const b = $("board").classList, small = innerWidth <= 760; if (small && !b.contains("open")) b.add("open"), (this.ever = false); else if (!this.ever) this.ever = true; else (this.ever = false), b.remove("open"); set("board-t", this.ever ? "Best ever" : "Most kills"), this.board(this.w.cast); };
     $("b-send").onclick = () => { $("send").hidden = false, $("copy").focus(); };
     $("b-close").onclick = () => ($("send").hidden = true);
     $("send").onclick = (e) => { if (e.target === $("send")) $("send").hidden = true; };
@@ -81,10 +83,10 @@ export class Glass {
     if (text !== this.say) this.say = text, (text ? (t.textContent = text) : 0), t.classList.toggle("on", !!text);
   }
   board(cast) {
-    const l = [...cast.all.values()].sort((a, b) => b.info.kills - a.info.kills || a.info.born - b.info.born).slice(0, 7), o = $("top");
+    const l = this.ever ? this.wall.slice(0, 7).map((e) => ({ id: null, info: { name: e.name, kills: e.kills, stray: !e.owner } })) : [...cast.all.values()].sort((a, b) => b.info.kills - a.info.kills || a.info.born - b.info.born).slice(0, 7), o = $("top");
     while (o.children.length < l.length) { const r = el("li"); r.append(el("button", "", "")), r.firstChild.append(el("span", "n"), el("span", "k")), o.append(r); }
     while (o.children.length > l.length) o.lastChild.remove();
-    l.forEach((c, k) => { const b = o.children[k].firstChild; b.onclick = () => this.w.set("follow", c.id), (b.className = (c.id === this.w.who ? "me " : "") + (c.info.stray ? "stray" : "owned")); if (b.children[0].textContent !== c.info.name) b.children[0].textContent = c.info.name; if (b.children[1].textContent !== String(c.info.kills)) b.children[1].textContent = c.info.kills; });
+    l.forEach((c, k) => { const b = o.children[k].firstChild; b.onclick = () => c.id && this.w.set("follow", c.id), (b.className = (c.id === this.w.who ? "me " : "") + (c.info.stray ? "stray" : "owned")); if (b.children[0].textContent !== c.info.name) b.children[0].textContent = c.info.name; if (b.children[1].textContent !== String(c.info.kills)) b.children[1].textContent = c.info.kills; });
     set("alive", String(cast.all.size));
   }
   /** Names over the heads of those seen from above. */

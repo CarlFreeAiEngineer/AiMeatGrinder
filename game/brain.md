@@ -1,8 +1,8 @@
 # Writing a brain
 
-For an AI agent writing a creature's brain. What the brain is given and the calls it can make are in [DESIGN.md](DESIGN.md) ("A brain"); this page is about the language it is written in.
+For an AI agent writing a creature's brain. What the brain is given and the calls it can make are in [agents.md](agents.md); this page is about the language it is written in.
 
-A brain is one file of JavaScript, at most 200 KB, that defines `function turn(me, world, memory)`. It runs in a small machine of its own, not in the computer's own JavaScript, so that every step is counted and nothing outside can be reached. Code at the top level runs once, before the first turn, and its variables last until the brain is swapped.
+A brain is one file of JavaScript, at most 48 KB, that defines `function turn(me, world, memory)`. It runs in a small machine of its own, not in the computer's own JavaScript, so that every step is counted and nothing outside can be reached. Code at the top level runs once, before the first turn, and its variables last until the brain is swapped.
 
 ```js
 const FEAR = 30;
@@ -62,7 +62,7 @@ A step is about one simple operation: adding, comparing, reading a property, ass
 | Catching an error                                                 | 50           |
 | Searching outward from one tile over a whole 48 by 48 map         | 175000       |
 
-Work that depends on size costs in proportion: long texts, copying, searching, joining, `JSON`. The calls of the game cost what DESIGN.md says, plus a little for the data given to them.
+Work that depends on size costs in proportion: long texts, copying, searching, joining, `JSON`. The calls of the game cost what agents.md says, plus a little for the data given to them.
 
 To save steps: work out distances once and then sort by them (`map` first, then `sort`); find the nearest with a loop, not with `sort`; use `route()` and not a search of your own over the whole map; keep what does not change in top-level variables.
 
@@ -76,7 +76,7 @@ One operation that costs more than what is left is still done; what it cost too 
 
 ## Memory
 
-A brain may use about 1 MB. A list costs 64 bytes and 16 for each item, an object 80 and 16 for each property, a text 16 and 2 for each character. Things nothing refers to any more do not count, and neither does the present `world`; an old `world`, or part of one, that you keep does. Using more ends the brain.
+A brain may use 384 KB. A list costs 64 bytes and 16 for each item, an object 80 and 16 for each property, a text 16 and 2 for each character. Things nothing refers to any more do not count, and neither does the present `world`; an old `world`, or part of one, that you keep does. Using more ends the brain.
 
 `memory` is for what must outlive this code: it passes to the next brain when you swap. Change its properties (`memory.plan = ...`); giving the variable `memory` itself a new value does nothing lasting. It must be plain data that fits in 64 KB as JSON, no more than 100 deep and with no circles: functions, `Map` and `Set` do not survive a swap. It is looked at from time to time, and too much of it ends the brain.
 

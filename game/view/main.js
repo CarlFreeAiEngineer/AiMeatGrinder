@@ -114,7 +114,7 @@ async function begin(m) {
   const l = data.light; [U.uLight.value, U.uDir.value] = lightBox(l);
   U.uBoxAt.value.set(0, l.y0, 0), U.uBoxPer.value.set(1 / l.size[0], 1 / (l.y1 - l.y0), 1 / l.size[2]), U.uMapPer.value.set(1 / (m.map.w * 2), 1 / (m.map.h * 2));
   place = new Place(scene, m.map, m.movers, data), (fx = new Effects(scene, place, renderer, m.map)), (cast = new Cast(scene, place, fx, geos)), (marks = new Marks(scene, place)), (watch = new Watch(camera, place, cast, canvas)), (glass = new Glass(watch, sounds));
-  fx.sounds = sounds;
+  fx.sounds = sounds, (glass.wall = hello.wall ?? []);
   cast.on.die = (e, c, by) => { watch.died(c, by), glass.died(e, c, by); };
   let slowFor = 0; watch.on.slow = (s) => { if (cast.lag < 5) slowFor = s; }, (begin.slow = (dt) => { slowFor -= dt, (cast.slow = slowFor > 0 ? 0.35 : 1); });
   climb(rung), (tier = null), climb(rung);
@@ -148,7 +148,7 @@ function loop(t) {
   if (c?.painDir) f.uHitDir.value.set(seen.copy(c.painDir).transformDirection(camera.matrixWorldInverse).x, 0);
   // The eye gets used to dark and bright places
   const l = place.light, [nx, ny, nz] = l.size, p = camera.position, q = watch.above ? null : ((Math.max(0, Math.min(nz - 1, Math.floor(p.z))) * ny + Math.max(0, Math.min(ny - 1, Math.floor(((p.y - l.y0) / (l.y1 - l.y0)) * ny)))) * nx + Math.max(0, Math.min(nx - 1, Math.floor(p.x)))) * 4;
-  const lum = q === null ? 0.9 : half(l.light[q]) * 0.35 + half(l.light[q + 1]) * 0.55 + half(l.light[q + 2]) * 0.1, wantE = watch.above ? 1.5 : Math.max(0.85, Math.min(2.2, 1.5 / Math.pow(Math.max(0.12, lum), 0.45)));
+  const lum = q === null ? 0.9 : half(l.light[q]) * 0.35 + half(l.light[q + 1]) * 0.55 + half(l.light[q + 2]) * 0.1, wantE = watch.above ? 1.5 : Math.max(0.85, Math.min(2.8, 1.5 / Math.pow(Math.max(0.12, lum), 0.45)));
   f.uExp.value += (wantE - f.uExp.value) * (watch.fresh ? 1 : Math.min(1, dt * 2.5)), (post.fogM.uniforms.uThick.value = watch.above ? 0.016 : 0.009), (post.fogM.uniforms.uFar.value = watch.above ? 400 : 60);
   if (tier === "high" && !watch.above) drawShadow(c ? c.pos : p); else U.uShadowOn.value = 0; if (tier === "high" && !watch.above) U.uShadowOn.value = 1;
   post.render(scene, camera, frame);
@@ -168,7 +168,7 @@ function onMessage(m) {
 /** After a gap in the line: whatever changed in the floor meanwhile. */
 function retell(map) { for (let i = 0; i < map.tiles.length; i++) if (map.floor[i] !== place.map.floor[i] || (map.tiles[i] === "^") !== place.spikes.has(i)) place.changed(i, map.tiles[i], map.floor[i]); }
 const same = (map) => { let n = 0; for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] !== place.map.tiles[i]) n++; return n < 60; };
-function take(m) { if (m.t === "s") cast.snap(m, performance.now() / 1000); else if (m.t === "e") cast.events(m.list); }
+function take(m) { if (m.t === "s") cast.snap(m, performance.now() / 1000); else if (m.t === "e") cast.events(m.list); else if (m.t === "wall") glass.wall = m.wall; }
 
 globalThis.grinder = {
   sounds,

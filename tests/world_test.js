@@ -195,7 +195,7 @@ Deno.test("a snapshot is rows of numbers, and only what changed", () => {
   assert(news.m.length < world.movers.length, "not every mover");
 });
 
-Deno.test("specs/WORLD.md holds the game's own numbers", async () => {
-  const page = await Deno.readTextFile(new URL("../specs/WORLD.md", import.meta.url));
+Deno.test("game/world.md holds the game's own numbers", async () => {
+  const page = await Deno.readTextFile(new URL("../game/world.md", import.meta.url));
   for (const table of tables) assert(page.includes(table), "this table is out of date; see tests/tables.js:\n" + table);
 });

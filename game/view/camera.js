@@ -104,7 +104,7 @@ export class Watch {
   /** Whether the Director's subject is lost to view: behind something, out of the picture, or on top of us. */
   poor(c) {
     v2.copy(c.pos).setY(c.pos.y + c.r.height);
-    if (v2.distanceTo(this.camera.position) < 1 + c.r.height * 0.8 || this.place.reach(v2, this.camera.position, 0.05) < 0.93 || this.inWay(v2, this.camera.position, c, this.cast.all.get(c.foe))) return true;
+    if (v2.distanceTo(this.camera.position) < 1.4 + c.r.height || this.place.reach(v2, this.camera.position, 0.05) < 0.93 || this.inWay(v2, this.camera.position, c, this.cast.all.get(c.foe))) return true;
     for (const l of [this.cast.all.values(), this.cast.dead]) for (const o of l) if (o !== c && o.pos.distanceToSquared(this.camera.position) < (o.body === "brute" ? 5 : 2)) return true;
     v2.project(this.camera); return v2.z > 1 || Math.abs(v2.x) > 0.8 || Math.abs(v2.y) > 0.85;
   }
@@ -128,6 +128,7 @@ export class Watch {
         const foe = this.cast.all.get(s.foe) ?? (s.foe && this.dying?.id === s.foe ? this.dying : null);
         v3.copy(c.pos); v3.y += c.dead ? 0.5 : c.r.height * 1.15;
         if (s.pair && foe && foe !== c && foe.pos.distanceTo(c.pos) < 13) v3.lerp(v2.copy(foe.pos).setY(foe.pos.y + foe.r.height), 0.45);
+        if (c.gulp !== undefined && !this.fresh) v3.copy(this.aim); // do not follow it down the hole
         if (this.fresh) this.aim.copy(v3); else this.aim.lerp(v3, 1 - Math.exp(-dt * 6));
         const a = s.axis + s.a + s.turn * (time - s.from), foeD = foe ? Math.min(12, foe.pos.distanceTo(c.pos)) : 0, d = (innerWidth < innerHeight ? 1.4 : 1) * Math.max(s.d, s.pair ? 2 + foeD * 0.75 : 0) * (1 - 0.05 * Math.min(1, (time - s.from) / 6));
         v1.set(this.aim.x + Math.cos(a) * d, this.aim.y + s.h, this.aim.z + Math.sin(a) * d);
@@ -155,6 +156,7 @@ export class Watch {
       o.idle += dt; if (o.idle > 4 && c.speed > 2) o.yaw *= Math.exp(-dt * 1.2), (o.pitch *= Math.exp(-dt * 1.2));
       const yaw = this.smoothYaw + Math.PI + o.yaw + extra, far = d * o.zoom * close * (innerWidth < innerHeight ? 1.25 : 1), p = clamp(Math.atan2(h - e, d) + o.pitch, -0.3, 1.35);
       v3.copy(c.pos); v3.y += c.dead ? 0.6 : e * c.size;
+      if (c.gulp !== undefined && this.aim0) v3.copy(this.aim);
       if (!this.aim0) this.aim.copy(v3), (this.aim0 = true); this.aim.lerp(v3, 1 - Math.exp(-dt * 13));
       v1.set(this.aim.x + Math.cos(yaw) * Math.cos(p) * far, this.aim.y + Math.sin(p) * far, this.aim.z + Math.sin(yaw) * Math.cos(p) * far);
       const r = this.place.reach(this.aim, v1, 0.42); this.boom = r < this.boom ? r : Math.min(r, this.boom + dt * 1.1);

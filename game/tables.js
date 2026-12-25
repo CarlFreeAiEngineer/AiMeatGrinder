@@ -1,4 +1,4 @@
-// Every number that decides a fight, in one place. specs/WORLD.md is written from these tables.
+// Every number that decides a fight, in one place. game/world.md is written from these tables.
 // Lengths in metres, times in ticks (20 to a second) unless they say otherwise, speeds in metres a second.
 
 export const RATE = 20; // ticks a second

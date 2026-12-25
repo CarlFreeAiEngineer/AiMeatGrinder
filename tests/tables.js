@@ -1,4 +1,4 @@
-// The tables of specs/WORLD.md, made from the game's own numbers. world_test.js checks that the page
+// The tables of game/world.md, made from the game's own numbers. world_test.js checks that the page
 // holds them; after changing game/tables.js, run `deno run -A tests/tables.js` to bring the page up to date.
 
 import { BODIES, WEAPONS } from "../game/tables.js";
@@ -45,6 +45,6 @@ export function fill(page) {
 }
 
 if (import.meta.main) {
-  const file = new URL("../specs/WORLD.md", import.meta.url);
+  const file = new URL("../game/world.md", import.meta.url);
   await Deno.writeTextFile(file, fill(await Deno.readTextFile(file)));
 }

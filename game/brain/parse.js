@@ -1,5 +1,5 @@
 // Turns the text of a brain into a tree. No part of the text is ever run by the host.
-// The language is a subset of JavaScript; see specs/BRAIN.md.
+// The language is a subset of JavaScript; see game/brain.md.
 
 /** A mistake in a brain's code, or the end of a running brain, with the brain's own line number. */
 export class BrainError extends Error {
