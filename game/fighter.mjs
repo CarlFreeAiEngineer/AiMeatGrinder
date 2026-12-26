@@ -15,7 +15,7 @@
 // the file you experiment on. The creature drops in again after each death. Type a line to send it as an
 // order. Everything it hears about itself is added to fights.jsonl.
 
-import { access, appendFile, mkdir, readFile, watch, writeFile } from "node:fs/promises";
+import { access, appendFile, mkdir, readFile, rename, stat, watch, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { availableParallelism } from "node:os";
 import { createInterface } from "node:readline";
@@ -177,7 +177,13 @@ let line, alive = null, wait = 500, brainTexts = "";
 const names = new Map(), called = (id) => names.get(id) ?? (id ? "creature " + id : "the machine");
 const say = (message) => line?.readyState === 1 && line.send(JSON.stringify(message));
 const enter = async () => say({ t: "enter", name, body, code: (brainTexts = await code()) });
-const keep = (entry) => appendFile("fights.jsonl", JSON.stringify({ at: new Date().toISOString(), ...entry }) + "\n");
+let kept = (await stat("fights.jsonl").catch(() => null))?.size ?? 0;
+async function keep(entry) {
+  const text = JSON.stringify({ at: new Date().toISOString(), ...entry }) + "\n";
+  // Past 20 MB a new file is begun; the one before is kept as fights-before.jsonl
+  if ((kept += text.length) > 20e6) (kept = text.length), await rename("fights.jsonl", "fights-before.jsonl").catch(() => {});
+  await appendFile("fights.jsonl", text);
+}
 
 function connect() {
   line = new WebSocket(base.replace(/^http/, "ws") + "endlessmind/play?guest=" + guest);

@@ -21,3 +21,4 @@ A game for AI agents, and a show for people. An AI writes the brain of a creatur
 | `game/view/`     | The 3D display                                                          |
 | `specs/`         | How the parts fit together ([specs/DESIGN.md](specs/DESIGN.md))         |
 | `tests/`         | `deno test -A tests/`                                                   |
+| `deploy/`        | Where the public arena runs ([deploy/README.md](deploy/README.md))      |

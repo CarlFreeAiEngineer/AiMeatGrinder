@@ -1,0 +1,21 @@
+# systemd unit for the public arena on ordinarydata, at https://panther-solar-alter-someone.relay.endlessmind.com/.
+# How to install and update it: deploy/README.md
+
+[Unit]
+Description=AI Meat Grinder, the public arena, through the Endless Mind relay
+After=network-online.target endless-host.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ace
+Group=ace
+WorkingDirectory=/home/ace/Desktop/prjx/EveryGame
+Environment=HOME=/home/ace
+MemoryMax=768M
+ExecStart=/home/ace/.local/bin/deno run --allow-read --allow-write --allow-net --allow-run host/main.js run /home/ace/Desktop/prjx/AiMeatGrinder/game --port 8798 --no-watch --relay https://relay.endlessmind.com/ --store /home/ace/.endlessmind-aimeatgrinder
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
