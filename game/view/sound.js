@@ -41,17 +41,47 @@ function bank(ctx) {
   return S;
 }
 
+/** A tenth of a second of silence, as a sound file. */
+function silence() {
+  const n = 800, d = new DataView(new ArrayBuffer(44 + n)), text = (at, w) => [...w].forEach((c, i) => d.setUint8(at + i, c.charCodeAt(0)));
+  text(0, "RIFF"), d.setUint32(4, 36 + n, true), text(8, "WAVEfmt "), d.setUint32(16, 16, true), d.setUint16(20, 1, true), d.setUint16(22, 1, true);
+  d.setUint32(24, 8000, true), d.setUint32(28, 8000, true), d.setUint16(32, 1, true), d.setUint16(34, 8, true), text(36, "data"), d.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) d.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([d.buffer], { type: "audio/wav" }));
+}
+
+/**
+ * An iPhone's silent switch mutes what a page makes itself, though not a video. Saying that this is playback,
+ * as a video is, lifts that; an iPhone too old to be told is persuaded by a silent sound file that keeps playing.
+ * @param {boolean} on
+ */
+function playback(on) {
+  if (navigator.audioSession) return void (navigator.audioSession.type = on ? "playback" : "auto");
+  if (!/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return;
+  if (!playback.file) (playback.file = new Audio(silence())), (playback.file.loop = true);
+  if (on) playback.file.play().catch(() => {}); else playback.file.pause();
+}
+
 export class Sounds {
-  constructor() { this.ctx = null, this.on = false, this.playing = 0; }
+  constructor() {
+    this.ctx = null, this.on = false, this.playing = 0;
+    // A call, or a look at another app, stops the sound; coming back or the next touch starts it again
+    const wake = () => { if (this.on && !document.hidden && this.ctx.state !== "running") playback(true), this.ctx.resume().catch(() => {}); };
+    document.addEventListener("visibilitychange", wake);
+    for (const kind of ["pointerup", "touchend", "click"]) addEventListener(kind, wake, { capture: true, passive: true });
+  }
   toggle() {
-    if (!this.ctx) this.begin();
     this.on = !this.on;
-    if (this.on) this.ctx.resume();
+    playback(this.on);
+    // Sound is switched on before the slow making of it: a phone allows it only right after the touch
+    if (!this.ctx) this.ctx = new (globalThis.AudioContext ?? globalThis.webkitAudioContext)();
+    if (this.on) this.ctx.resume().catch(() => {});
+    if (!this.out) this.begin();
     this.out.gain.setTargetAtTime(this.on ? 0.9 : 0, this.ctx.currentTime, 0.12);
     return this.on;
   }
   begin() {
-    const c = (this.ctx = new (globalThis.AudioContext ?? globalThis.webkitAudioContext)());
+    const c = this.ctx;
     this.out = c.createGain(), (this.out.gain.value = 0);
     const squeeze = c.createDynamicsCompressor(); squeeze.threshold.value = -16, (squeeze.ratio.value = 5);
     this.out.connect(squeeze).connect(c.destination), (this.S = bank(c));
