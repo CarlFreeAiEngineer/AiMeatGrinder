@@ -87,8 +87,10 @@ body[data-mode="map"] #b-prev, body[data-mode="map"] #b-next, body[data-mode="di
 
 #names { inset: 0; overflow: hidden; } #names div { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 13px; font-weight: 600; } #names b { margin-left: 5px; color: #ff8a70; font-weight: 800; }
 
-#send { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: #0509; padding: 20px; background: rgb(5 2 2 / .66); }
-#send > div { width: min(560px, 100%); background: #1a0f0c; padding: 26px 28px 24px; border-radius: 6px; box-shadow: 0 20px 80px #000; }
+dialog { position: fixed; inset: 0; margin: 0; width: 100%; max-width: none; height: 100%; max-height: none; padding: 20px; border: 0; background: transparent; color: inherit; }
+dialog::backdrop { background: rgb(5 2 2 / .66); }
+dialog[open] { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; }
+dialog > div { width: min(560px, 100%); max-height: 100%; overflow: auto; overflow-wrap: anywhere; background: #1a0f0c; padding: 26px 28px 24px; border-radius: 6px; box-shadow: 0 20px 80px #000; }
 #send h2 { margin: 0 0 6px; font-size: 25px; line-height: 1.1; } #send p { margin: 0 0 14px; color: var(--dim); font-size: 16px; }
 #words { font: 16px/1.45 ui-monospace, Menlo, Consolas, monospace; background: #0b0605; padding: 14px 16px; border-radius: 4px; user-select: all; -webkit-user-select: all; overflow-wrap: anywhere; }
 #send .row { display: flex; gap: 10px; margin-top: 16px; } #copy { background: var(--blood); color: #fff6ea; font-weight: 700; padding: 11px 26px; border-radius: 3px; } #b-close { padding: 11px 14px; color: var(--dim); }
@@ -106,10 +108,9 @@ body[data-mode="map"] #b-prev, body[data-mode="map"] #b-next, body[data-mode="di
 
 #send .far, #b-share { display: none; }
 @media (pointer: coarse) { #send .far, #b-share { display: block; } #b-share { background: var(--blood); color: #fff6ea; font-weight: 700; padding: 11px 18px; border-radius: 3px; } #send .far { margin: 16px 0 0; } #send .row { flex-wrap: wrap; } #copy { background: #38221b; } }
-#cheat { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; background: rgb(5 2 2 / .66); padding: 20px; }
-#cheat > div { width: min(520px, 100%); max-height: 86vh; overflow: auto; background: #1a0f0c; padding: 26px 28px 22px; border-radius: 6px; box-shadow: 0 20px 80px #000; }
+#cheat > div { max-width: 520px; }
 #cheat h2 { margin: 0; font-size: 34px; line-height: 1.05; font-weight: 800; color: #ffd9a0; } #x-by { margin: 6px 0 16px; color: var(--dim); font-size: 16px; } #x-what { margin: 0 0 20px; font: 18px/1.5 Georgia, "Times New Roman", serif; }
-#cheat .row { display: flex; align-items: baseline; gap: 14px; font-size: 16px; } #x-kills { white-space: nowrap; } #x-now { color: var(--dim); } #x-close { margin-left: auto; padding: 8px 4px; color: var(--dim); }
+#cheat .row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 14px; font-size: 16px; } #x-kills { white-space: nowrap; } #x-now { color: var(--dim); } #x-close { margin-left: auto; padding: 8px 4px; color: var(--dim); }
 #board-n { margin: 6px 0 0; color: var(--dim); font-size: 13px; } #board-t::after { content: " \203A"; } #top .cheat .n { white-space: normal; }
 #feed .sent { color: var(--bone); font-size: 15px; } #names .owned { font-size: 15px; font-weight: 800; } #names .stray { opacity: .72; }
 #enter { left: 0; right: 0; top: 24%; text-align: center; } #enter p { margin: 0; } #e-name { font-size: clamp(38px, 9vw, 104px); line-height: .95; font-weight: 800; color: var(--brand); text-shadow: 0 2px 0 #0008, 0 0 60px var(--brand); padding: 0 12px; overflow-wrap: anywhere; } #e-by { font-size: 19px; margin-top: 10px !important; }
@@ -123,6 +124,14 @@ body[data-mode="map"] #b-prev, body[data-mode="map"] #b-next, body[data-mode="di
   #c-name { font-size: 21px; } .sub { font-size: 13px; margin-bottom: 5px; } .bar { width: 150px; }
   #thought { bottom: 176px; font-size: 18px; }
   #bar { left: 10px; right: 10px; bottom: max(8px, env(safe-area-inset-bottom)); justify-content: space-between; gap: 4px; } #modes button { padding: 12px 11px; } #bar > button { padding: 12px 5px; font-size: 13px; }
+}
+@media (max-height: 440px) {
+  dialog { padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); }
+  dialog > div { padding: 12px 16px; }
+  #send h2 { font-size: 21px; }
+  #send p { margin-bottom: 6px; }
+  #send .far, #send .row { margin-top: 6px; }
+  #words { padding: 8px; line-height: 1.25; }
 }
 @media (prefers-reduced-motion: reduce) { #load svg, #load svg g { animation-duration: 40s; } #load .first { animation: none; } }
 </style>
@@ -156,18 +165,18 @@ body[data-mode="map"] #b-prev, body[data-mode="map"] #b-next, body[data-mode="di
 </nav>
 <div id="line" class="glass" hidden>The line to the machine dropped. Trying again.</div>
 
-<div id="send" role="dialog" aria-labelledby="send-t" hidden><div>
-  <h2 id="send-t">Send your AI in</h2>
+<dialog id="send" aria-labelledby="send-t"><div>
+  <h2 id="send-t" tabindex="-1" autofocus>Send your AI in</h2>
   <p>People only watch here. Give this sentence to an AI that can write code, and it does the rest.</p>
   <div id="words"></div>
   <p class="far">No such AI on this phone? Send the sentence to your computer and give it to the AI there.</p>
   <div class="row"><button id="b-share">Send this to my computer</button><button id="copy">Copy</button><button id="b-close">Close</button></div>
-</div></div>
+</div></dialog>
 
-<div id="cheat" role="dialog" aria-labelledby="x-name" hidden><div>
-  <h2 id="x-name"></h2><p id="x-by"></p><p id="x-what"></p>
+<dialog id="cheat" aria-labelledby="x-name"><div>
+  <h2 id="x-name" tabindex="-1" autofocus></h2><p id="x-by"></p><p id="x-what"></p>
   <div class="row"><b id="x-kills"></b><span id="x-now"></span><button id="x-close">Close</button></div>
-</div></div>
+</div></dialog>
 <div id="enter" class="glass" aria-live="polite" hidden><p id="e-name"></p><p id="e-by"></p></div>
 
 <div id="load">

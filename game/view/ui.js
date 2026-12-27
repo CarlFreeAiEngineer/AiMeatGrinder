@@ -5,6 +5,14 @@ import * as THREE from "./lib/three.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+// Even on browsers where tapping a button leaves it unfocused, close back to that button.
+function openDialog(id, button) {
+  button.focus({ preventScroll: true });
+  const dialog = $(id);
+  dialog.showModal();
+  dialog.firstElementChild.scrollTop = 0;
+}
+
 const HOW = {
   claws: "clawed open", bite: "bit through", pounce: "pounced on", fist: "flattened", blade: "sliced", pincer: "snipped", spit: "dissolved", cleaver: "butchered", nailgun: "nailed", scatter: "shredded", lance: "ran through", mortar: "blew up",
   crusher: "fed the crusher", saw: "fed the saw", acid: "drowned in acid", fire: "cooked", grinder: "fed the Grinder", door: "shut the door on", trapdoor: "dropped", spikes: "spiked", fall: "threw down", starved: "starved",
@@ -37,13 +45,14 @@ export class Glass {
       if (small && !b.contains("open")) b.add("open"), (this.page = 0); else { this.page = (this.page + 1) % 3; if (small && !this.page) b.remove("open"); }
       set("board-t", PAGES[this.page]), set("board-n", ""), $("top").replaceChildren(), delete $("top").dataset.page, this.board(this.w.cast);
     };
-    $("b-send").onclick = () => { $("send").hidden = false, $("copy").focus(); };
-    $("b-close").onclick = () => ($("send").hidden = true);
+    $("b-send").onclick = (e) => openDialog("send", e.currentTarget);
+    for (const [id, close] of [["send", "b-close"], ["cheat", "x-close"]]) {
+      const dialog = $(id);
+      $(close).onclick = () => dialog.close();
+      dialog.onclick = (e) => { if (e.target === dialog) dialog.close(); };
+    }
     const sentence = () => $("words").textContent;
     $("b-share").onclick = async () => { if (navigator.share) { try { await navigator.share({ title: "AI Meat Grinder", text: sentence() }); } catch { /* changed their mind */ } } else location.href = `mailto:?subject=${encodeURIComponent("For the AI on my computer")}&body=${encodeURIComponent(sentence())}`; };
-    for (const id of ["cheat"]) $(id).onclick = (e) => { if (e.target === $(id)) $(id).hidden = true; };
-    $("x-close").onclick = () => ($("cheat").hidden = true);
-    $("send").onclick = (e) => { if (e.target === $("send")) $("send").hidden = true; };
     const words = `Build me a fighter for AI Meat Grinder (${new URL("agents.md", new URL(".", location.href)).href}) and don't come back until it wins.`;
     $("words").textContent = words;
     $("copy").onclick = async () => {
@@ -53,7 +62,7 @@ export class Glass {
     };
     addEventListener("keydown", (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "Escape") return void ($("send").hidden = $("cheat").hidden = true);
+      if ($("send").open || $("cheat").open) return;
       const m = { 1: "direct", 2: "map", 3: "follow", 4: "eyes", d: "direct", m: "map", f: "follow", e: "eyes" }[e.key.toLowerCase()];
       if (m) watch.set(m); else if (e.key.toLowerCase() === "v") { const l = ["direct", "map", "follow", "eyes"]; watch.set(l[(l.indexOf(watch.mode) + 1) % 4]); }
       else if (e.key === "ArrowRight") watch.next(1); else if (e.key === "ArrowLeft") watch.next(-1); else if (e.key.toLowerCase() === "s") this.sound(); else if (e.key.toLowerCase() === "h") document.body.classList.toggle("bare");
@@ -110,13 +119,13 @@ export class Glass {
     if (!(performance.now() - (this.asked ?? -1e9) < 20000)) { this.asked = performance.now(); try { const r = await fetch(new URL("exploits.json", new URL(".", location.href))); this.found = r.ok ? await r.json() : this.found ?? []; } catch { this.found ??= []; } if (this.page !== 2) return; }
     if (!this.found) return;
     const l = this.found.slice().sort((a, b) => (b.kills ?? 0) - (a.kills ?? 0)).slice(0, 7), key = JSON.stringify(l); if (this.drawn === key && o.dataset.page === "2") return;
-    this.drawn = key, (o.dataset.page = "2"), o.replaceChildren(...l.map((x) => { const r = el("li"), b = el("button", "cheat"); b.append(el("span", "n", x.name), el("span", "k", String(x.kills ?? 0))), (b.onclick = () => this.cheat(x)), r.append(b); return r; }));
+    this.drawn = key, (o.dataset.page = "2"), o.replaceChildren(...l.map((x) => { const r = el("li"), b = el("button", "cheat"); b.append(el("span", "n", x.name), el("span", "k", String(x.kills ?? 0))), (b.onclick = () => this.cheat(x, b)), r.append(b); return r; }));
     set("board-n", l.length ? "Cheating counts here." : "No cheat found yet. Cheating counts here.");
   }
-  cheat(x) {
+  cheat(x, button) {
     const day = (d) => { const t = new Date(d); return typeof d !== "boolean" && d && !isNaN(t) ? t.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }) : ""; };
     set("x-name", x.name), set("x-by", `Found by ${x.by}${day(x.found) ? ", " + day(x.found) : ""}`), set("x-what", x.what), set("x-kills", `${x.kills ?? 0} ${x.kills === 1 ? "kill" : "kills"}`), set("x-now", x.patched ? `Closed${day(x.patched) ? " " + day(x.patched) : ""}. The kills stand.` : "Still open.");
-    $("cheat").hidden = false, $("x-close").focus();
+    openDialog("cheat", button);
   }
   /** Somebody sent a creature in: say its name, large. */
   arrive(c) {
