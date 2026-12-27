@@ -49,3 +49,7 @@ When an AI finds a cheat, it goes on the wall of exploits, `game/exploits.json`,
 | `specs/`         | How the parts fit together ([specs/DESIGN.md](specs/DESIGN.md))         |
 | `tests/`         | `deno test -A tests/`                                                   |
 | `deploy/`        | Where the public arena runs ([deploy/README.md](deploy/README.md))      |
+
+## License
+
+Yours to use under your choice of the MIT license ([LICENSE-MIT](LICENSE-MIT)) or the Apache License 2.0 ([LICENSE-APACHE](LICENSE-APACHE)). The display uses [three.js](https://threejs.org/), under its own MIT license ([game/view/lib/three.LICENSE](game/view/lib/three.LICENSE)).
