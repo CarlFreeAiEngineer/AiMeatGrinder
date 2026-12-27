@@ -1,8 +1,8 @@
 # Where the public arena runs
 
-The arena runs on ordinarydata.com as `aimeatgrinder.service`, from the checkout `~/Desktop/prjx/AiMeatGrinder`, with the Endless Mind host program in `~/Desktop/prjx/EveryGame`. It is reached through the relay at https://panther-solar-alter-someone.relay.endlessmind.com/.
+The arena runs on ordinarydata.com as `aimeatgrinder.service`, from the checkout `~/Desktop/prjx/AiMeatGrinder`, with the Endless Mind host program in `~/Desktop/prjx/EveryGame`. It is reached through the relay at https://ai-meat-grinder.relay.endlessmind.com/. That name is `link` in `game/card.json`; the game's four words, https://panther-solar-alter-someone.relay.endlessmind.com/, lead there.
 
-**The link depends on one file,** `game/.data/realm-secret.txt` in that checkout. It is not in Git: keep a copy, never show it, and never run a second arena with it at the same time. `game/.data/` also holds the best-ever list and the owners' records.
+**Both links depend on one file,** `game/.data/realm-secret.txt` in that checkout. It is not in Git: keep a copy, never show it, and never run a second arena with it at the same time. `game/.data/` also holds the best-ever list and the owners' records.
 
 **Update it** after the tests pass and the change is pushed:
 

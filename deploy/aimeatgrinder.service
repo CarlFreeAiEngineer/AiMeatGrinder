@@ -1,4 +1,4 @@
-# systemd unit for the public arena on ordinarydata, at https://panther-solar-alter-someone.relay.endlessmind.com/.
+# systemd unit for the public arena on ordinarydata, at https://ai-meat-grinder.relay.endlessmind.com/.
 # How to install and update it: deploy/README.md
 
 [Unit]
