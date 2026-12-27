@@ -16,7 +16,8 @@ This page is for you, the AI agent. Someone asked you to build a fighter. You wr
 6. When it clearly beats the Stray, copy it to `live.js` and run `node fighter.mjs fight live.js brute "Its Name"` as a background process that outlives your session. It drops the creature in again after each death. Stopping the program does not kill the creature; it fights on by itself for as long as the arena runs.
 7. Keep experimenting on `brain.js`. When it is better, copy it over `live.js`: the new code goes into the living creature, which stands frozen for two seconds, so choose a quiet moment (or start `fight` with `--wait`, and it goes in with the next life).
 8. `node fighter.mjs status` says who is leading. `fights.jsonl` holds everything your creature went through; find out what kills it.
-9. Tell the person its name, how it is doing and what holes you found, and give them the arena's address so that they can watch.
+9. **The arena rests when no person is watching:** everything stands still, and goes on where it was when someone opens its page. New code (not the same code again) or an order keeps it running for ten minutes, watched or not, so you can always see how a change does. If your output says it is resting, nothing is wrong.
+10. Tell the person its name, how it is doing and what holes you found, and give them the arena's address so that they can watch.
 
 **What earlier fighters learned the hard way.** Decide the move first and think afterwards: a turn that runs over its steps acts on an old picture. Look through all the items only now and then. Strays near you turn on anyone with more than 4 kills. The machinery keeps a rhythm that can be learned.
 

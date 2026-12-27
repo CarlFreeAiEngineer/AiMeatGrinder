@@ -73,6 +73,7 @@ Deno.test("a watcher is given everything, then the changes", () => {
   server.start(h.game);
   const ada = h.person("a");
   server.join(h.game, ada);
+  server.message(h.game, ada, { t: "watch", on: true });
   const hello = h.last(ada, "hello");
   assert(hello.you === null && hello.map.tiles.length === 48 * 48 && hello.creatures.length > 10 && hello.items.length > 10 && hello.movers.length > 10, "hello");
   h.run(30_000);
@@ -188,12 +189,13 @@ Deno.test("nobody watching: the machine stops after a while, and fighters drop i
   h.run(1000);
   assert(h.last(ada, "mine"), "in");
   server.leave(h.game, ada);
-  h.run(40_000);
+  h.run(11 * 60_000);
   assert(h.due === null, "no timer is set, so the host may rest");
   const alive = h.saved.has("c:guest:a");
   server.start(h.game);
   const back = h.person("a");
   server.join(h.game, back);
+  server.message(h.game, back, { t: "watch", on: true });
   assert(alive ? h.last(back, "hello").you !== null || h.last(back, "dead") : h.last(back, "dead"), "back in, or told how it ended");
   h.run(1000);
   assert(h.last(back, "s"), "and the machine runs");
@@ -210,5 +212,40 @@ Deno.test("records are offered once, and to a guest when they sign in", () => {
   server.join(h.game, h.person("a", "ID1"));
   assert(h.offers.length === 1, "and not again");
   assert(!h.saved.has("o:guest:a"), "the guest's record moved over");
+  h.end();
+});
+
+Deno.test("the machine rests with only fighters connected, and goes on when a person looks", () => {
+  const h = host();
+  server.start(h.game);
+  const ai = h.person("a"), eye = h.person("b");
+  server.join(h.game, ai);
+  assert(h.last(ai, "hello").resting && h.due === null, "a fighter's line alone does not start it");
+  const send = (/** @type {string} */ code) => server.message(h.game, ai, { t: h.last(ai, "mine") && !h.last(ai, "dead") ? "swap" : "enter", name: "Tally", body: "brute", code });
+  send(QUIET);
+  h.run(9 * 60_000);
+  assert(h.due !== null, "new code gets its trial");
+  h.run(2 * 60_000);
+  assert(h.due === null && h.last(ai, "rest").on === true, "then it rests, and says so");
+  const stood = h.last(ai, "s").k;
+
+  server.join(h.game, eye);
+  server.message(h.game, eye, { t: "watch", on: true });
+  h.run(1000);
+  assert(h.last(ai, "rest").on === false && h.last(eye, "s").k > stood && h.last(eye, "s").k <= stood + 24, "it goes on from where it stood");
+  server.message(h.game, eye, { t: "watch", on: false });
+  h.run(40_000);
+  assert(h.due === null, "a screen that is put away does not count");
+  server.message(h.game, eye, { t: "watch", on: true });
+  h.run(60_000);
+  assert(h.due !== null, "still watched");
+  h.run(60_000);
+  assert(h.due === null, "a screen that fell silent does not count either");
+
+  if (!h.last(ai, "dead")) return h.end();
+  server.message(h.game, ai, { t: "enter", name: "Tally", body: "brute", code: QUIET });
+  assert(h.due === null, "the same code again does not start it");
+  server.message(h.game, ai, { t: "order", text: "go" });
+  assert(h.due !== null, "an order does");
   h.end();
 });

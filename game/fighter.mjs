@@ -155,12 +155,14 @@ if (what === "check" || what.startsWith("practi")) {
   process.exit(broke ? 1 : 0);
 }
 
+const RESTING = "The arena is resting: nobody is watching, so everything stands still. It goes on when a person opens its page, or when new code or an order arrives.";
 if (what === "status") {
   const looking = new WebSocket(base.replace(/^http/, "ws") + "endlessmind/play?guest=" + randomBytes(16).toString("hex"));
   looking.onerror = () => (console.log("The arena does not answer."), process.exit(1));
   looking.onmessage = ({ data }) => {
     const m = JSON.parse(data);
     if (m.t !== "hello") return;
+    if (m.resting) console.log(RESTING);
     const all = m.creatures.sort((x, y) => y.kills - x.kills);
     all.forEach((c, i) => (i < 10 || !c.stray) && console.log(`${String(i + 1).padStart(3)}. ${String(c.kills).padStart(2)} kills  ${c.name} (${c.body}, ${c.stray ? "Stray" : "sent by an AI"}), health ${Math.round(c.hp)}`));
     process.exit(0);
@@ -196,9 +198,12 @@ function connect() {
     if (m.t === "hello") {
       alive = m.you;
       for (const c of m.creatures) names.set(c.id, `${c.name}, a ${c.body}`);
+      if (m.resting) console.log(RESTING);
       console.log(alive === null ? `In the arena with ${m.creatures.length} creatures.` : "Your creature is still alive.");
       if (alive === null) await enter();
       else if ((await code()) !== brainTexts) say({ t: "swap", code: (brainTexts = await code()) });
+    } else if (m.t === "rest") {
+      console.log(m.on ? RESTING : "The arena is running.");
     } else if (m.t === "refused") {
       console.log(`Refused${m.line ? `, line ${m.line}` : ""}: ${m.why}`);
       if (alive === null && !m.line) setTimeout(enter, 3000);

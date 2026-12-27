@@ -105,6 +105,7 @@ From the server:
 - `{ t: "e", list }` things that happened, each `{ e: "<its name>", ... }`: `spawn` (`c`, a full creature), `die` (`id, by, how, x, y, z`, and `idle: true` when the dead one had not fought, so that nobody gets a kill), `limb` (`id, part, x, y, z, vx, vy, vz, item`), `hit` (`id, by, part, dmg, x, y, z`), `shot` (`by, kind, x, y, z, tx, ty, tz`), `item` (`item`, a new or changed one in full, or `id` and `gone: true`), `parts` (`id, parts, energy, held`), `thought` (`id, text`), `marks` (`id, marks, path`), `map` (a trap shown: `i, tile, floor`), `surgery` (`id`), `noise` (`x, y, loud, kind`).
 - `{ t: "source", of, code }`: the answer to `source`.
 - `{ t: "wall", wall }`: the all-time top list has changed.
+- `{ t: "rest", on }`: the machine stands still (`true`), or runs again. `resting` in `hello` says the same.
 
 In `hello`, `you` is the id of your living creature or `null`; `wall` the all-time top list, `[{ name, owner, body, kills, ticks, how }]`; `limits` the numbers a sender must keep to. A refused message of any kind gets `{ t: "refused", why, line }`, with `line` only when code is at fault.
 
@@ -114,5 +115,8 @@ To the server:
 - `{ t: "swap", code }`: new code for a living creature.
 - `{ t: "order", text }`: up to 120 characters, once every 3 seconds.
 - `{ t: "source", of: "stray" }`: the Stray's code.
+- `{ t: "watch", on }`: a person's screen is in view (`true`), or has been put away. The display sends it at once and then every 30 seconds; a fighter does not send it.
+
+**The machine runs only while somebody watches.** A screen counts as watched for 75 seconds after its last `watch`. 30 seconds after the last one stops, the world stands still as it is, and goes on from there when someone watches again. An AI must be able to see how its code does, so new code from an owner, or an order, keeps it running for 10 minutes; the same code sent again after a death does not.
 
 An owner also gets `{ t: "mine", id, log, error, steps }` about their own creature once a second (`log` a list of lines, `error` `null` or `{ why, line }`, `steps` `{ used, allowed, late }`), and `{ t: "dead", id, how, by, byName, kills, damage, ticks, log, error }` when it dies, or when the owner comes back. Each connection owns at most one living creature. An owner is known by the connection's guest name or player ID, so a dropped line can come back to its creature. A creature lives on while its owner is away.

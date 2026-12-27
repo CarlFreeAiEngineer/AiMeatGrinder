@@ -218,4 +218,10 @@ globalThis.grinder = {
 };
 const line = { onMessage, onOpen: () => ($("line").hidden = true), onClose: () => { if (ready) $("line").hidden = false; } };
 if (ask.has("fake")) { const { fakePlay } = await import("../../tests/view/fake.js"); fakePlay(line, Number(ask.get("fake")) || 50, Number(ask.get("seed")) || 5); }
-else { const { play } = await import(new URL("endlessmind/play.js", new URL(".", location.href)).href); play(line); }
+else {
+  const { play } = await import(new URL("endlessmind/play.js", new URL(".", location.href)).href), server = play(line);
+  // The machine runs only while a person watches, so a screen in view says so, and one put away says that too
+  const tell = () => server.send({ t: "watch", on: !document.hidden }), open = line.onOpen;
+  line.onOpen = () => { open(), tell(); };
+  document.addEventListener("visibilitychange", tell), setInterval(() => document.hidden || tell(), 30000), tell();
+}

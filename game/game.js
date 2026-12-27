@@ -17,6 +17,8 @@ const CATCH_UP = 4; // the most ticks run at once after a delay; time beyond tha
 const CROWD = 50; // Strays and fighters together
 const CRUSH = 56; // with more than this alive, Strays are dropped through the floor
 const LINGER_MS = 30 * 1000; // how long the machine runs on with nobody watching
+const WATCH_MS = 75 * 1000; // a screen says every 30 seconds that it is being watched; one that falls silent this long is not
+const TRIAL_MS = 10 * 60 * 1000; // how long it runs for an AI that has sent new code or an order, watched or not
 const MAX_CODE = 48 * 1024; // as JSON, so that every living fighter's code fits in what a game may save
 const MAX_MEMORY = 64 * 1024;
 const MAX_HELLO = 62 * 1024;
@@ -46,7 +48,7 @@ const FEATS = [
  * An owner's record, saved under "o:" and `who`; the code of a living fighter is under "c:" and `who`.
  * @typedef {{ name: string, kills: number, deaths: number, best: number, feats: string[], offered: string[], alive?: { name: string, body: string }, death?: Record<string, unknown> }} Owner
  * @typedef {{ name: string, owner: string, body: string, kills: number, ticks: number, how: string }} Fame
- * @typedef {{ player: Player, tokens: number, at: number, asked: number }} Seat
+ * @typedef {{ player: Player, tokens: number, at: number, asked: number, watching: number }} Seat `watching` is until when its screen counts as watched
  * @typedef {{ who: string, id: number, mind: Mind, orderAt: number, errorTold: boolean }} Fighter
  */
 
@@ -74,7 +76,9 @@ function fresh() {
     picture: null,
     ticking: false,
     clock: 0, // when the last tick was due
-    emptySince: 0,
+    wanted: 0, // until when it runs for its own sake: a trial, or the little longer after the last watcher
+    /** The last code each owner sent, in short, to tell new code from the same again. @type {Map<string, number>} */
+    known: new Map(),
     life: life.toString(36), // names this run of the server, to tell one life from another on the wall
     stray: program(STRAY),
   };
@@ -134,12 +138,36 @@ function honour(game, c, how) {
 }
 const wallView = () => state.wall.map(({ life: _, ...entry }) => entry);
 
-/** Keep the clock running while there is someone to watch, and a little longer. @param {Game} game */
-function keepTime(game) {
+/** Run at least this much longer. @param {Game} game @param {number} ms */
+function keepTime(game, ms) {
+  state.wanted = Math.max(state.wanted, Date.now() + ms);
   if (state.ticking) return;
   state.ticking = true;
+  everyone(game, { t: "rest", on: false });
   state.clock = Date.now();
   game.timer(TICK_MS);
+}
+
+/** Is a person looking? Fighters are connected day and night, so a connection alone does not count. */
+const watched = () => {
+  const now = Date.now();
+  for (const seat of state.seats.values()) if (seat.watching > now) return true;
+  return false;
+};
+
+/**
+ * New code gets its trial even with nobody watching, so that an AI can see how it does. The same code again,
+ * as a fighter sends after each death, does not: it would keep the machine running for ever.
+ * @param {Game} game @param {string} who @param {string} code
+ */
+function trial(game, who, code) {
+  let short = code.length;
+  for (let i = 0; i < code.length; i++) short = (Math.imul(short, 31) + code.charCodeAt(i)) | 0;
+  if (state.known.get(who) === short) return;
+  state.known.delete(who);
+  state.known.set(who, short);
+  if (state.known.size > 1000) state.known.delete(/** @type {string} */ (state.known.keys().next().value));
+  keepTime(game, TRIAL_MS);
 }
 
 /** Drop a fighter in. @param {Game} game @param {string} who @param {string} ownerName @param {string} name @param {string} body @param {any} made */
@@ -279,6 +307,7 @@ function enter(game, player, asked) {
   delete owner.death;
   game.save("c:" + player.who, asked.code);
   keepOwner(game, player.who, owner);
+  trial(game, player.who, asked.code);
 }
 
 /** @param {Game} game @param {Player} player @param {any} asked */
@@ -305,6 +334,7 @@ function swap(game, player, asked) {
   operate(world, creature);
   game.save("c:" + player.who, asked.code);
   for (const seat of seatsOf(player.who)) tellMine(game, seat.player, fighter, []);
+  trial(game, player.who, asked.code);
 }
 
 /** @param {Game} game @param {Player} player @param {any} asked */
@@ -317,12 +347,13 @@ function order(game, player, asked) {
   if (!text) return refuse(game, player, "The order is empty.");
   fighter.orderAt = now;
   fighter.mind.orders = [...fighter.mind.orders, { tick: state.world.tick, text }].slice(-ORDER.kept);
+  keepTime(game, TRIAL_MS);
 }
 
 /** The first message to anyone who connects: all there is to see, cut to what one message may hold. @param {Player} player */
 function hello(player) {
   const { tick: _, noise: __, ...picture } = state.picture;
-  const message = { t: "hello", k: state.picture.tick, you: state.fighters.get(player.who)?.id ?? null, ...picture, wall: wallView(), limits: LIMITS };
+  const message = { t: "hello", k: state.picture.tick, you: state.fighters.get(player.who)?.id ?? null, ...picture, resting: !state.ticking, wall: wallView(), limits: LIMITS };
   /** @type {string[]} */
   const spare = ["path", "marks", "thought"];
   while (spare.length && JSON.stringify(message).length > MAX_HELLO) {
@@ -344,6 +375,7 @@ export default {
       const code = game.load("c:" + who);
       try {
         dropIn(game, who, owner.name, owner.alive.name, owner.alive.body, program(code));
+        trial(game, who, code);
       } catch {
         // Code that no longer compiles is left out; its owner can send it again.
         delete owner.alive;
@@ -352,6 +384,9 @@ export default {
       }
     }
     for (let i = 0; i < 80; i++) tick(game); // so that the first to come sees a machine already at work
+    // A server that starts is nobody's reason to run
+    state.ticking = false;
+    state.wanted = 0;
     game.timer(null);
   },
 
@@ -384,7 +419,7 @@ export default {
       }
       keepOwner(game, player.who, owner);
     }
-    seats.set(player.conn, { player, tokens: 20, at: Date.now(), asked: 0 });
+    seats.set(player.conn, { player, tokens: 20, at: Date.now(), asked: 0, watching: 0 });
     game.send(player, hello(player));
     const fighter = fighters.get(player.who);
     if (fighter) tellMine(game, player, fighter, fighter.mind.log.splice(0));
@@ -397,14 +432,11 @@ export default {
         keepOwner(game, player.who, owner);
       }
     }
-    state.emptySince = 0;
-    keepTime(game);
   },
 
   /** @param {Game} _game @param {Player} player */
   leave(_game, player) {
     state.seats.delete(player.conn);
-    if (!state.seats.size) state.emptySince = Date.now();
   },
 
   /** @param {Game} game @param {Player} player @param {any} asked */
@@ -417,6 +449,11 @@ export default {
     seat.at = now;
     if (seat.tokens < 1) return;
     seat.tokens--;
+    if (asked.t === "watch") {
+      seat.watching = asked.on === false ? 0 : now + WATCH_MS;
+      if (seat.watching) keepTime(game, LINGER_MS);
+      return;
+    }
     if (asked.t === "enter") return enter(game, player, asked);
     if (asked.t === "swap") return swap(game, player, asked);
     if (asked.t === "order") return order(game, player, asked);
@@ -430,16 +467,18 @@ export default {
 
   /** Run the ticks that are due. @param {Game} game */
   timer(game) {
-    if (state.emptySince && Date.now() - state.emptySince > LINGER_MS) {
-      // Nobody has watched for a while: the world stands still, and the host may let this server rest.
+    if (!state.ticking) return;
+    if (watched()) state.wanted = Math.max(state.wanted, Date.now() + LINGER_MS);
+    else if (Date.now() > state.wanted) {
+      // Nobody has watched for a while: the world stands still, just as it is, until somebody does.
       state.ticking = false;
+      everyone(game, { t: "rest", on: true });
       for (const { id } of state.fighters.values()) {
         const creature = state.world.creatures.get(id);
         if (creature) honour(game, creature, "");
       }
       return;
     }
-    if (!state.ticking) return;
     const late = Date.now() - state.clock;
     const due = Math.floor(late / TICK_MS);
     for (let i = 0; i < Math.min(due, CATCH_UP); i++) tick(game);
