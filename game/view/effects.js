@@ -94,7 +94,7 @@ export class Effects {
     this.WN = 220, this.wi = 0;
     const wg = new THREE.InstancedBufferGeometry();
     wg.setAttribute("position", g.attributes.position), wg.setIndex([0, 1, 2, 0, 2, 3]);
-    this.wbuf = new THREE.InstancedInterleavedBuffer(new Float32Array(this.WN * 8).fill(-99), 8);
+    this.wbuf = new THREE.InstancedInterleavedBuffer(Float32Array.from({ length: this.WN * 8 }, (_, k) => (k % 8 === 3 ? 0 : -99)), 8); // unused ones have no size, or each would be drawn as an unseen sheet 99 m wide
     wg.setAttribute("aA", new THREE.InterleavedBufferAttribute(this.wbuf, 4, 0)), wg.setAttribute("aB", new THREE.InterleavedBufferAttribute(this.wbuf, 4, 4));
     this.wallMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, side: THREE.DoubleSide, uniforms: { ...U }, defines: { NL: LIGHTS },
@@ -223,7 +223,10 @@ export class Effects {
         for (const i of m.tiles) {
           const x = (i % place.map.w) * 2 + 1, z = ((i / place.map.w) | 0) * 2 + 1;
           if (!near || !place.sees(x, z)) continue;
-          if (on) { for (let k = 0; k < 3.2 * Math.max(0.4, this.much) * dt * 60; k++) this.put(K.fire, x + r2(0.28), m.y + 0.1, z + r2(0.28), r2(0.5), 6 + rnd() * 4, r2(0.5), 0.35 + rnd() * 0.3, 0.34, 0.95, [4.6, 2.5, 1.2], { drag: 1.2 }); this.lamps.push({ x, y: m.y + 1.6, z, c: [11, 4.6, 1.3], r: 10, life: 0, t: 0, power: 0.8 + rnd() * 0.4 }); }
+          if (on && U.uSoft.value) { // a fountain of petals
+            for (let k = 0; k < 2.6 * Math.max(0.4, this.much) * dt * 60; k++) this.put(K.drop, x + r2(0.2), m.y + 0.15, z + r2(0.2), r2(1.5), 6 + rnd() * 3.5, r2(1.5), 1.1 + rnd() * 0.5, 0.03 + rnd() * 0.03, 0.03, [1, 1, 1], { g: 11, drag: 0.4 });
+            if (rnd() < 0.3) this.put(K.smoke, x, m.y + 0.4, z, r2(0.4), 2.5, r2(0.4), 0.8, 0.3, 0.9, [1, 0.9, 0.95], { a: 0.3 });
+          } else if (on) { for (let k = 0; k < 3.2 * Math.max(0.4, this.much) * dt * 60; k++) this.put(K.fire, x + r2(0.28), m.y + 0.1, z + r2(0.28), r2(0.5), 6 + rnd() * 4, r2(0.5), 0.35 + rnd() * 0.3, 0.34, 0.95, [4.6, 2.5, 1.2], { drag: 1.2 }); this.lamps.push({ x, y: m.y + 1.6, z, c: [11, 4.6, 1.3], r: 10, life: 0, t: 0, power: 0.8 + rnd() * 0.4 }); }
           else if (m.v > 0.05) { if (rnd() < 0.4) this.put(K.ember, x + r2(0.4), m.y + 0.1, z + r2(0.4), r2(0.3), 1 + rnd() * 2, r2(0.3), 0.8, 0.02, 0.005, [7, 2.4, 0.5]); this.lamps.push({ x, y: m.y + 0.5, z, c: [5, 1.4, 0.2], r: 5, life: 0, t: 0, power: m.v }); }
         }
         if (on && !m.was) this.sounds?.at("fire", v0.set(m.x, m.y, m.z)); m.was = on;
@@ -266,7 +269,8 @@ export class Effects {
     for (let k = L.length - 1; k >= 0; k--) { const l = L[k]; l.t += dt; if (l.life > 0 && l.t >= l.life) L.splice(k, 1); }
     for (const l of L) { const d = Math.hypot(l.x - this.near.x, l.y - this.near.y, l.z - this.near.z); l.k = l.power * (l.life > 0 ? 1 - l.t / l.life : 1), (l.rank = (l.k * (l.c[0] + l.c[1] + l.c[2]) * l.r) / (4 + d)); }
     L.sort((a, b) => b.rank - a.rank);
-    for (let k = 0; k < LIGHTS; k++) { const l = L[k], P = U.uLP.value[k], C = U.uLC.value[k]; if (l) P.set(l.x, l.y, l.z, l.r), C.set(l.c[0] * l.k, l.c[1] * l.k, l.c[2] * l.k); else C.set(0, 0, 0), P.set(0, -99, 0, 1); }
+    const dim = U.uSoft.value ? 0.3 : 1; // flashes would bleach the pale cloth
+    for (let k = 0; k < LIGHTS; k++) { const l = L[k], P = U.uLP.value[k], C = U.uLC.value[k]; if (l) P.set(l.x, l.y, l.z, l.r), C.set(l.c[0] * l.k * dim, l.c[1] * l.k * dim, l.c[2] * l.k * dim); else C.set(0, 0, 0), P.set(0, -99, 0, 1); }
     this.lamps = L.filter((l) => l.life > 0);
     this.soak(T);
   }

@@ -9,6 +9,7 @@ export class Clay {
     this.bones = []; // { name, parent, at }
     this.blobs = []; // [ax ay az bx by bz ra rb k flesh alt part bone cut squashZ shape]
     this.bits = []; // hard pieces with their own skin: teeth, horns, claws, eyes, stumps
+    this.paint = null; // (x, y, z, part, flesh, alt) => [flesh, alt] where the cloth has a pattern, or null
     this.lump = [0.012, 4]; // how knobbly, and how fine
   }
   bone(name, parent, at) { this.bones.push({ name, parent: parent === null ? -1 : this.idx(parent), at }); return this; }
@@ -51,8 +52,8 @@ export class Clay {
   }
   /** A ball: an eye or a boil. kind 3 glows. */
   ball(bone, at, r, { part = 0, kind = 3, squash = 1, group = 0 } = {}) { this.bits.push({ t: "ball", bone: this.idx(bone), at, r, part, kind, squash, group }); return this; }
-  /** A tube along points, stiff. */
-  rod(bone, pts, r, { part = 0, kind = 2, sides = 6, r1 = r, group = 0 } = {}) { this.bits.push({ t: "rod", bone: this.idx(bone), pts, r, r1, part, kind, sides, group }); return this; }
+  /** A tube along points, stiff; `round` closes its ends like a balloon's. */
+  rod(bone, pts, r, { part = 0, kind = 2, sides = 6, r1 = r, group = 0, round = 0 } = {}) { this.bits.push({ t: "rod", bone: this.idx(bone), pts, r, r1, part, kind, sides, group, round }); return this; }
   /** Where a part tears off: meat and splintered bone on both sides. */
   tear(part, inner, outer, at, dir, r) { this.bits.push({ t: "tear", part, bone: this.idx(inner), other: this.idx(outer), at, dir, r }); return this; }
 }
@@ -164,6 +165,7 @@ export function skin(clay, cell, bitScale = 1) {
       bw[P[o + 12]] += w, tw += w, fl += w * P[o + 9], al += w * P[o + 10];
     }
     tw ||= 1;
+    const dye = clay.paint?.(x, y, z, part, fl / tw, al / tw); if (dye) fl = dye[0] * tw, al = dye[1] * tw;
     const top = [];
     for (let b = 0; b < nb; b++) if (bw[b] > 0) top.push([bw[b], b]);
     top.sort((p, q) => q[0] - p[0]);
@@ -251,7 +253,7 @@ export function skin(clay, cell, bitScale = 1) {
       for (let k = 0; k <= steps; k++) { const t = k / steps; pts.push([0, 1, 2].map((a) => b.from[a] + (b.dir[a] / dl) * b.len * t + b.bend[a] * t * t * b.len)); }
       tube(pts, (t) => b.r * ((1 - t) ** 0.75 + 0.03), sides, b.bone, b.part, b.kind, b.flat, b.group);
     } else if (b.t === "ball") ball(b.at, b.r, b.bone, b.part, b.kind, b.squash, b.group);
-    else if (b.t === "rod") tube(b.pts, (t) => b.r + (b.r1 - b.r) * t, b.sides, b.bone, b.part, b.kind, 1, b.group, false);
+    else if (b.t === "rod") tube(b.pts, (t) => (b.r + (b.r1 - b.r) * t) * (b.round ? Math.sqrt(1 - Math.abs(2 * t - 1) ** 5 * 0.97) : 1), b.sides, b.bone, b.part, b.kind, 1, b.group, false);
     else if (b.t === "tear") {
       for (const [id, bone, s] of [[16 + b.part, b.bone, 1], [32 + b.part, b.other, -1]]) {
         const d = b.dir.map((v) => v * s);

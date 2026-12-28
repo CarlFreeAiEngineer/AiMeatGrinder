@@ -25,7 +25,7 @@ renderer.autoClear = false, renderer.info.autoReset = false, (renderer.shadowMap
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(), setTimeout(() => location.reload(), 800); });
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 0.07, 160), post = new Post(renderer), sounds = new Sounds();
-let look = ask.get("look") === "gentle" ? "gentle" : "harsh"; // how the same fight is shown
+let look = globalThis.LOOK; // how the same fight is shown; index.html decides, before anything is drawn
 U.uSoft.value = look === "gentle" ? 1 : 0;
 let place, cast, fx, watch, glass, marks, geos, frame = 0, last = 0, ready = false, hello = null, starting = false;
 
@@ -105,7 +105,7 @@ async function wear(which) {
   for (const b of BODIES) from[b].forEach((g, k) => (twin.set(g, to[b][k]), (geos[b][k] = to[b][k])));
   for (const k in place.softKit) { const g = which === "gentle" ? place.softKit[k] : place.hardKit[k]; twin.set(place.kit[k], g), (place.kit[k] = g); }
   scene.traverse((o) => { const g = twin.get(o.geometry); if (g) o.geometry = g; });
-  look = which, (U.uSoft.value = look === "gentle" ? 1 : 0);
+  look = which, (U.uSoft.value = look === "gentle" ? 1 : 0), sounds.wear(look), document.documentElement.classList.replace(which === "gentle" ? "harsh" : "gentle", which);
 }
 U.uNoise.value = noiseTexture(), (U.uEnv.value = mirrorRoom(renderer));
 const paints = materials(renderer, size, () => tick(0.01));
@@ -120,15 +120,15 @@ function shutTraps(map) {
 }
 async function begin(m) {
   const [map, opened] = shutTraps(m.map); m = { ...m, map };
-  starting = true, step(done, "Lighting the furnaces");
+  starting = true, step(done, look === "gentle" ? "Plumping the cushions" : "Lighting the furnaces");
   const [tex, data, made] = await Promise.all([paints, work(worker, { job: "city", map: m.map, rich: phone ? 1 : 2 }), bodies(look)]);
   geos ??= Object.fromEntries(BODIES.map((b) => [b, [...made[b]]])), step(0.9, "Letting them in");
   [U.uTexC.value, U.uTexN.value] = tex.maps;
   if (place) location.reload();
   const l = data.light; [U.uLight.value, U.uDir.value] = lightBox(l);
   U.uBoxAt.value.set(0, l.y0, 0), U.uBoxPer.value.set(1 / l.size[0], 1 / (l.y1 - l.y0), 1 / l.size[2]), U.uMapPer.value.set(1 / (m.map.w * 2), 1 / (m.map.h * 2));
-  place = new Place(scene, m.map, m.movers, data, look === "gentle"), (fx = new Effects(scene, place, renderer, m.map)), (cast = new Cast(scene, place, fx, geos)), (marks = new Marks(scene, place)), (watch = new Watch(camera, place, cast, canvas)), (glass = new Glass(watch, sounds));
-  fx.sounds = sounds, (glass.wall = hello.wall ?? []), (cast.on.arrive = (c) => { watch.welcome(c), glass.arrive(c); });
+  place = new Place(scene, m.map, m.movers, data, look === "gentle"), (fx = new Effects(scene, place, renderer, m.map)), (cast = new Cast(scene, place, fx, geos)), (marks = new Marks(scene, place)), (watch = new Watch(camera, place, cast, canvas)), (glass = new Glass(watch, sounds, wear));
+  sounds.look = look, (fx.sounds = sounds), (glass.wall = hello.wall ?? []), (cast.on.arrive = (c) => { watch.welcome(c), glass.arrive(c); });
   cast.on.die = (e, c, by) => { watch.died(c, by), glass.died(e, c, by); };
   let slowFor = 0; watch.on.slow = (s) => { if (cast.lag < 5) slowFor = s; }, (begin.slow = (dt) => { slowFor -= dt, (cast.slow = slowFor > 0 ? 0.35 : 1); });
   climb(rung), (tier = null), climb(rung);

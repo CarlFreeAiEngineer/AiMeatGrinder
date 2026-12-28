@@ -57,7 +57,13 @@ const TINTS = {
   wretch: [[0.98, 0.86, 0.76], [0.74, 0.8, 0.7], [0.9, 0.7, 0.68], [0.7, 0.66, 0.74], [0.95, 0.9, 0.7]],
 };
 // The gentle view's cloth: the fur, then bellies and muzzles, then noses and ears
-const PLUSH = [[[0.98, 0.72, 0.8], [1, 0.95, 0.95], [1, 0.5, 0.62]], [[0.72, 0.83, 0.98], [0.97, 0.98, 1], [1, 0.66, 0.74]], [[1, 0.88, 0.62], [1, 0.98, 0.9], [1, 0.6, 0.55]], [[0.82, 0.74, 0.97], [0.98, 0.95, 1], [1, 0.62, 0.78]], [[0.7, 0.92, 0.8], [0.97, 1, 0.95], [1, 0.65, 0.65]], [[0.98, 0.97, 0.95], [1, 1, 1], [1, 0.66, 0.74]], [[0.8, 0.62, 0.48], [1, 0.93, 0.83], [0.95, 0.55, 0.55]]];
+const PLUSH = {
+  hound: [[[0.98, 0.72, 0.8], [1, 0.95, 0.95], [1, 0.5, 0.62]], [[0.72, 0.83, 0.98], [0.97, 0.98, 1], [1, 0.66, 0.74]], [[1, 0.88, 0.62], [1, 0.98, 0.9], [1, 0.6, 0.55]], [[0.82, 0.74, 0.97], [0.98, 0.95, 1], [1, 0.62, 0.78]], [[0.7, 0.92, 0.8], [0.97, 1, 0.95], [1, 0.65, 0.65]], [[0.98, 0.97, 0.95], [1, 1, 1], [1, 0.66, 0.74]], [[0.8, 0.62, 0.48], [1, 0.93, 0.83], [0.95, 0.55, 0.55]]],
+  brute: [[[0.3, 0.62, 0.98], [1, 0.98, 0.96], [0.96, 0.2, 0.22]], [[1, 0.8, 0.22], [1, 0.98, 0.96], [0.98, 0.36, 0.16]], [[0.62, 0.42, 0.94], [1, 0.98, 0.96], [1, 0.5, 0.14]], [[0.32, 0.78, 0.5], [1, 0.98, 0.96], [0.98, 0.26, 0.42]], [[1, 0.5, 0.7], [1, 0.98, 0.96], [0.24, 0.7, 0.92]]],
+  stalker: [[[1, 0.86, 0.46], [1, 0.97, 0.88], [0.74, 0.44, 0.22]], [[1, 0.9, 0.66], [1, 0.98, 0.92], [0.9, 0.52, 0.24]], [[1, 0.84, 0.86], [1, 0.97, 0.96], [0.86, 0.42, 0.56]], [[0.86, 0.94, 1], [1, 1, 1], [0.44, 0.6, 0.88]]],
+  crawler: [[[0.58, 0.86, 0.38], [1, 0.97, 0.76], [1, 0.45, 0.42]], [[0.42, 0.82, 0.78], [1, 0.95, 0.86], [1, 0.62, 0.24]], [[1, 0.72, 0.32], [1, 0.97, 0.84], [0.42, 0.6, 0.95]], [[0.8, 0.62, 0.95], [1, 0.95, 0.9], [0.98, 0.5, 0.66]]],
+  wretch: [[[0.78, 0.55, 0.36], [1, 0.9, 0.76], [0.94, 0.28, 0.32]], [[0.95, 0.78, 0.5], [1, 0.95, 0.84], [0.32, 0.58, 0.94]], [[0.62, 0.42, 0.32], [0.95, 0.8, 0.64], [1, 0.76, 0.26]], [[0.78, 0.8, 0.86], [0.98, 0.98, 1], [0.92, 0.42, 0.66]], [[0.98, 0.95, 0.9], [1, 0.86, 0.84], [0.5, 0.42, 0.86]]],
+};
 const EYES = { hound: [1, 0.5, 0.08], brute: [1, 0.24, 0.04], stalker: [0.55, 1, 0.4], crawler: [1, 0.12, 0.06], wretch: [1, 0.85, 0.35] };
 const SCALE = { hound: 1.1, brute: 0.62, stalker: 1.0, crawler: 0.9, wretch: 1.25 };
 
@@ -80,11 +86,12 @@ export class Creature {
     const u = this.mat.uniforms, tint = TINTS[info.body][Math.floor(h(2) * 5)], j = 0.85 + h(3) * 0.3;
     u.uLay.value.set(...r.layers.map((x) => L[x])), u.uTint.value.set(tint[0] * j, tint[1] * j, tint[2] * j);
     u.uTint2.value.set(...(info.body === "crawler" ? tint.map((x) => x * 0.75) : info.body === "brute" ? [1.5, 1.4, 1.3] : [0.95, 0.88, 0.78]));
-    ["uPlushA", "uPlushB", "uPlushC"].forEach((n, k) => u[n].value.set(...PLUSH[Math.floor(h(13) * PLUSH.length)][k]));
+    ["uPlushA", "uPlushB", "uPlushC"].forEach((n, k) => u[n].value.set(...PLUSH[info.body][Math.floor(h(13) * PLUSH[info.body].length)][k]));
     u.uEye.value.set(...EYES[info.body]), u.uVent.value.set(...(r.vent ?? [1, 0.33, 0.05])), u.uSeed.value = h(4) * 9, u.uScale.value = SCALE[info.body];
     u.uGroups.value = 1 | (h(5) < 0.7 ? 2 : 0) | (h(6) < 0.6 ? 4 : 0) | (h(8) < 0.6 ? 8 : 0) | (h(9) < 0.5 ? 16 : 0);
     if (h(10) < 0.12) u.uEye.value.set(0.4, 0.75, 1.2);
     this.brand = brandOf(info), this.ghost = 0;
+    if (this.brand && info.body === "stalker") u.uPlushC.value.set(...this.brand.c).multiplyScalar(0.85); // a giraffe has its maker's colour in its patches
     if (this.brand) u.uBrand.value.set(...this.brand.c), u.uEye.value.set(...this.brand.c).multiplyScalar(1.2).addScalar(0.12);
     this.P = Array.from({ length: n }, () => new V()), this.R = Array.from({ length: n }, () => new Q()), this.S = new Float32Array(n).fill(1);
     this.pos = new V(info.x, info.z, info.y), this.old = this.pos.clone(), this.vel = new V(), this.acc = new V(), this.a = info.a, this.spin = 0;

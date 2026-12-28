@@ -1,4 +1,6 @@
 // Every sound is worked out here from noise and waves; nothing is loaded. Silent until someone asks for it.
+import { softBank, softTune } from "./softsound.js";
+
 const RATE = 32000, rnd = Math.random;
 
 /** Make a sound: f(t, i) gives one sample, t in seconds. */
@@ -13,9 +15,13 @@ const low = (k) => { let y = 0; return (x) => (y += (x - y) * k); };
 const band = (f, q) => { let a = 0, b = 0; const w = 2 * Math.sin((Math.PI * f) / RATE); return (x, m = 1) => { a += w * m * b; const h = x - a - b / q; b += w * m * h; return b; }; };
 const soft = (x) => Math.tanh(x), white = () => rnd() * 2 - 1;
 
-function bank(ctx) {
-  const S = {};
-  const many = (name, n, secs, build, gain) => (S[name] = Array.from({ length: n }, () => make(ctx, secs * (0.85 + rnd() * 0.3), build(), gain)));
+/** Every sound of one look, by name; each has a few takes so that it never repeats exactly.
+ *  They are made one at a time, in between pictures, so the fight does not stop for them. */
+function bank(ctx, look) {
+  const S = {}, jobs = [], next = () => { const j = jobs.shift(); if (j) j(), setTimeout(next, 12); };
+  setTimeout(next);
+  const many = (name, n, secs, build, gain) => { for (let k = 0; k < n; k++) jobs.push(() => (S[name] ??= []).push(make(ctx, secs * (look === "gentle" ? 1 : 0.85 + rnd() * 0.3), build(), gain))); };
+  if (look === "gentle") return softBank(many, RATE), S;
   many("slap", 3, 0.22, () => { const l = low(0.25), b = band(300 + rnd() * 200, 3); return (t) => l(white()) * Math.exp(-t * 38) * 1.4 + b(white()) * Math.exp(-t * 18) * 0.5; }, 0.7);
   many("crunch", 4, 0.4, () => { const b = band(900 + rnd() * 700, 4), l = low(0.12); const pops = Array.from({ length: 9 }, () => rnd() * 0.16); return (t) => { let v = l(white()) * Math.exp(-t * 20) * 1.6; for (const p of pops) if (t > p) v += white() * Math.exp(-(t - p) * 220) * 0.8; return soft(v + b(white()) * Math.exp(-t * 26)); }; }, 0.9);
   many("tear", 2, 0.75, () => { const b = band(700, 2.5), l = low(0.4); let g = 0; return (t, i) => { if (i % 90 === 0) g = rnd() ** 2; return soft(b(l(white()) * g * 3, 0.6 + t * 1.4) * 2.2) * Math.exp(-t * 3.2) + (t < 0.08 ? white() * 0.4 : 0); }; }, 0.9);
@@ -64,7 +70,7 @@ function playback(on) {
 
 export class Sounds {
   constructor() {
-    this.ctx = null, this.on = false, this.playing = 0;
+    this.ctx = null, this.on = false, this.playing = 0, this.look = "harsh", this.banks = {}, this.hums = {};
     // A call, or a look at another app, stops the sound; coming back or the next touch starts it again
     const wake = () => { if (this.on && !document.hidden && this.ctx.state !== "running") playback(true), this.ctx.resume().catch(() => {}); };
     document.addEventListener("visibilitychange", wake);
@@ -84,16 +90,31 @@ export class Sounds {
     const c = this.ctx;
     this.out = c.createGain(), (this.out.gain.value = 0);
     const squeeze = c.createDynamicsCompressor(); squeeze.threshold.value = -16, (squeeze.ratio.value = 5);
-    this.out.connect(squeeze).connect(c.destination), (this.S = bank(c));
-    // A big iron room
+    this.out.connect(squeeze).connect(c.destination);
+    // A big room, all iron in the harsh view and mostly pillows in the gentle one
     const len = Math.floor(2.4 * c.sampleRate), ir = c.createBuffer(2, len, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch), l = low(0.22); for (let i = 0; i < len; i++) d[i] = l(white()) * Math.exp(-i / c.sampleRate / 0.55) * (i < 500 ? i / 500 : 1); }
-    const room = c.createConvolver(); room.buffer = ir; this.room = c.createGain(), (this.room.gain.value = 0.55), this.room.connect(room).connect(this.out);
-    // The machine never stops: a roar, and a slow heavy beat
+    const room = c.createConvolver(); room.buffer = ir; this.room = c.createGain(), this.room.connect(room).connect(this.out);
+    this.wear(this.look);
+  }
+  /** Change over to the sounds of the other look; each set is made when it is first wanted. */
+  wear(look) {
+    this.look = look; if (!this.out) return;
+    const t = this.ctx.currentTime;
+    this.S = this.banks[look] ??= bank(this.ctx, look), this.hums[look] ??= this.hum(look);
+    this.room.gain.setTargetAtTime(look === "gentle" ? 0.16 : 0.55, t, 0.2);
+    for (const k in this.hums) this.hums[k].gain.setTargetAtTime(k !== look ? 0 : k === "gentle" ? 0.2 : 0.34, t, 0.4);
+  }
+  /** What never stops underneath: a music box, or the roar of the machine and its slow heavy beat. */
+  hum(look) {
+    const c = this.ctx, out = c.createGain(), s = c.createBufferSource(); out.gain.value = 0;
+    s.buffer = look === "gentle" ? softTune((secs) => c.createBuffer(1, Math.floor(secs * RATE), RATE), RATE) : this.roar(), (s.loop = true), s.connect(out).connect(this.out), s.start();
+    return out;
+  }
+  roar() {
     const beat = 60 / 74, bars = 8, secs = beat * bars, l1 = low(0.012), l2 = low(0.05), l3 = band(110, 9); const seed = Array.from({ length: bars * 4 }, () => rnd());
     const f = (t) => { let v = l1(white()) * 7 + l2(white()) * 0.55 * (0.6 + 0.4 * Math.sin((t / secs) * 6.28 * 3)) + l3(white()) * 0.5; const b = t % beat, k = Math.floor(t / beat); v += Math.sin(6.28 * (46 * b + 5 * (1 - Math.exp(-b * 24)))) * Math.exp(-b * 6) * (k % 2 ? 0.7 : 1.25); const s = t % (beat / 4), q = Math.floor(t / (beat / 4)); if (seed[q] > 0.72) v += (Math.sin(6.28 * (seed[q] * 900 + 300) * s) * 0.2 + Math.sin(6.28 * (seed[q] * 2300 + 500) * s) * 0.13) * Math.exp(-s * 22); return v; };
-    const hum = c.createBufferSource(); hum.buffer = make(c, secs, f, 0.5), (hum.loop = true);
-    this.hum = c.createGain(), (this.hum.gain.value = 0.34), hum.connect(this.hum).connect(this.out), hum.start();
+    return make(this.ctx, secs, f, 0.5);
   }
   /** Where the listener stands. */
   hear(cam, dt, above) {

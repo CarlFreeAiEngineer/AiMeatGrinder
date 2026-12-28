@@ -123,8 +123,11 @@ An owner also gets `{ t: "mine", id, log, error, steps }` about their own creatu
 
 ## Two ways to show the same fight
 
-The display can show a fight as `harsh` or `gentle`; `?look=gentle` in the address picks one (`view` was already taken, for the camera). Only `game/view/` knows about it: the server, the brains and the news are the same for both. Harsh is the default until the gentle view is finished.
+The display shows a fight as `gentle` (the default) or `harsh`. The button under "Send your AI in" changes over in the middle of a fight, and the browser remembers the choice; `?look=gentle` or `?look=harsh` in the address wins over both (`view` was already taken, for the camera). A small script at the top of `game/index.html` decides, so that even the loading picture is right. Only the display knows about it: the server, the brains and the news are the same for both.
 
 - **Cloth and light:** `U.uSoft` is 1 in the gentle view. Every shader reads it, so changing over needs no new programs. Blood is still drawn into the floor's picture, and shown as confetti.
-- **Shapes:** `game/view/soft.js` holds the toys and the soft things to hold. A toy is modelled on its monster's own bones, so all movement, lost limbs and held weapons work unchanged. Whatever has no soft shape yet keeps its harsh one and only changes its cloth.
+- **Toys:** `game/view/soft.js` models each on its monster's own bones, so all movement, lost limbs and held weapons work unchanged: hound = bunny, brute = clown, stalker = giraffe, crawler = caterpillar, wretch = teddy bear. `clay.paint` gives their cloth its stripes and patches.
+- **Things:** `softKit` in the same file holds the soft weapons, finds and hazards, under the names of the harsh ones: spikes are a flower bed, the saw a daisy, the crusher a sunflower, the furnace vent a fountain of petals, the Grinder one enormous turning flower. Whatever has no soft shape keeps its harsh one and only changes its cloth. A mesh colour (`pal`) of 8 or more means plain felt, for petals and leaves, instead of quilting.
+- **Sounds:** `game/view/softsound.js` has a gentle sound for every name in `sound.js`, and a music box in place of the machine's roar.
+- **Words:** the gentle ones are beside the harsh ones in `game/view/ui.js`. Names, numbers and what the creatures think stay as they are.
 - **Changing over:** `wear(look)` in `game/view/main.js` swaps each shape for its counterpart while the fight goes on.

@@ -6,10 +6,11 @@ const T = Math.PI * 2;
 
 const maker = (out) => (name, f) => { const m = new Mesh(512); f(m, dice(name.length * 77 + name.charCodeAt(0))); out[name] = m.done(); };
 /** The gentle stand-ins. What has none keeps its own shape and only changes its cloth. */
-export function buildSoftKit() { const out = {}; softKit(maker(out)); return out; }
+export function buildSoftKit(grinder) { const out = {}; softKit(maker(out), grinder); return out; }
 
 export function buildKit(grinder) {
   const out = {}, make = maker(out);
+  for (const name of ["bloom", "lily"]) make(name, (m) => m.box(0, -0.2, 0, 0.001, 0.001, 0.001, L.iron)); // only the gentle view has something here
 
   // Half a door, 1 m wide: closes toward +x with teeth that lock into the other half.
   make("door", (m) => {

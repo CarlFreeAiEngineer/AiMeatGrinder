@@ -1,7 +1,7 @@
 // Puts the finished place on the stage: draws only the pieces the camera can see, and moves the machines.
 import * as THREE from "./lib/three.js";
 import { CHUNK } from "./city.js";
-import { L, Mesh } from "./mesh.js";
+import { hash, L, Mesh } from "./mesh.js";
 import { geometry, LIGHT_GLSL, solid, surface, U } from "./glsl.js";
 
 const ACID_FS = /* glsl */ `
@@ -27,6 +27,7 @@ export class Place {
     this.mat = surface({ cutTop: true }), this.moving = surface({ wet: 0.5, cutTop: true }), this.tinted = surface({ tint: true, wet: 0.6, cutTop: true }), this.both = surface({ both: true, wet: 0.4, cutTop: true });
     this.kit = Object.fromEntries(Object.entries(kit).map(([k, m]) => [k, geometry(m)]));
     this.softKit = Object.fromEntries(Object.entries(softKit).map(([k, m]) => [k, geometry(m)]));
+    for (const k of ["shaft", "tray"]) this.kit[k] = hole(k);
     this.hardKit = { ...this.kit }; if (gentle) Object.assign(this.kit, this.softKit);
     this.chunks = city.chunks.map((c) => {
       const m = new THREE.Mesh(geometry(c), this.mat);
@@ -44,6 +45,11 @@ export class Place {
     }
     // The cut tops of walls, for looking from above
     this.tops();
+    { // water lilies, in the gentle view
+      const at = []; for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === "~" && hash(i, 3) < 0.6) at.push(i);
+      const m = new THREE.InstancedMesh(this.kit.lily, this.both, Math.max(1, at.length)), p = new THREE.Object3D(); m.count = at.length, (m.frustumCulled = false);
+      at.forEach((i, k) => { p.position.set((i % map.w) * 2 + 0.5 + hash(i, 4), map.floor[i] - 0.09, ((i / map.w) | 0) * 2 + 0.5 + hash(i, 5)), (p.rotation.y = hash(i, 6) * 6.3), p.scale.setScalar(0.8 + hash(i, 7) * 0.5), p.updateMatrix(), m.setMatrixAt(k, p.matrix); }), this.root.add(m);
+    }
     this.machines = [];
     movers.forEach((m, k) => this.machine(m, k));
     this.fans = city.fans.map((f) => {
@@ -111,7 +117,7 @@ export class Place {
     this.holes.image.data[i] = deep ? flat : -99, (this.holes.needsUpdate = true), (map.floor[i] = floor);
     if (!deep) return;
     const g = new THREE.Group(), kind = tile === "G" ? "shaft" : "tray";
-    g.add(new THREE.Mesh((this.kit[kind] ??= hole(kind)), this.moving)), g.position.set((i % map.w) * 2 + 1, flat, ((i / map.w) | 0) * 2 + 1);
+    g.add(new THREE.Mesh(this.kit[kind], this.moving)), g.position.set((i % map.w) * 2 + 1, flat, ((i / map.w) | 0) * 2 + 1);
     if (tile === "~" && this.acidMat) { const q = new THREE.Mesh(new THREE.PlaneGeometry(1.96, 1.96).rotateX(-Math.PI / 2), this.acidMat); q.position.y = -0.3, g.add(q); }
     this.root.add(g), this.open.set(i, { g, floor: flat });
   }
@@ -150,7 +156,7 @@ export class Place {
         o.set = (v) => { r[0].rotation.y = -v, r[1].rotation.y = v * 1.5, r[2].rotation.y = -v * 2.3, worm.rotation.y = v * 1.2, (U.uPitTurn.value = v); };
         this.drain = o;
       }
-    } else if (m.kind === "vent") (o.x = o.x), (o.top = 0);
+    } else if (m.kind === "vent") for (const i of m.tiles) add("bloom", (i % w) * 2 + 1, floor, ((i / w) | 0) * 2 + 1);
     o.set?.(m.v), this.root.add(g), (this.machines[k] = o);
   }
   told(list) { for (const [k, v] of list) { const o = this.machines[k]; if (o) o.to = v, o.toldAt = U.uTime.value; } }

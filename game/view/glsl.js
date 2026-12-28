@@ -142,6 +142,8 @@ const vec3 CLOTH[15] = vec3[15](
   vec3(.62, .78, .95), vec3(.98, .72, .78), vec3(.99, .70, .76), vec3(1., .84, .86), vec3(1., .95, .84),
   vec3(.74, .90, .80), vec3(.99, .82, .66), vec3(.95, .93, .99), vec3(.80, .74, .96), vec3(.78, .84, .98),
   vec3(.88, .82, .96), vec3(.99, .97, .95), vec3(1., .78, .82), vec3(1., .98, .95), vec3(.70, .90, .88));
+// Plain felt for flowers: aMat.w from 8 up
+const vec3 FELT[10] = vec3[10](vec3(.36, .72, .38), vec3(.95, .30, .34), vec3(1., .82, .25), vec3(1., .98, .95), vec3(1., .58, .74), vec3(.68, .50, .94), vec3(1., .60, .28), vec3(.42, .72, 1.), vec3(.48, .30, .22), vec3(.66, .86, .36));
 const vec4 S[15] = vec4[15](
   vec4(.46, .75, .22, .8), vec4(.72, .25, .15, .6), vec4(.34, 0., .1, .5), vec4(.42, 0., .1, .5), vec4(.6, 0., .2, .5),
   vec4(.5, .7, .25, 1.), vec4(.75, 0., .1, .5), vec4(.34, 0., .1, .8), vec4(.55, .45, .2, .8), vec4(.45, .7, .2, .7),
@@ -179,7 +181,8 @@ void main() {
   if (uSoft > .5) {
     vec3 base = CLOTH[vLayer] * mix(vec3(1.), vTint, .3); vec2 lean = vec2(0.); float dark = 1.;
     float weave = texture(uNoise, vUv * 5.3).b - .5;
-    if (vLayer == 13) base = mix(base, vec3(.50, .70, .98), smoothstep(-.12, .12, sin(vUv.y * 70.) - .35) * .75); // pillow ticking
+    if (vPal > 7) base = FELT[min(vPal - 8, 9)] * (.9 + .2 * h21(floor(vUv * 37.)) * .5);
+    else if (vLayer == 13) base = mix(base, vec3(.50, .70, .98), smoothstep(-.12, .12, sin(vUv.y * 70.) - .35) * .75); // pillow ticking
     else if (vProp < .5 && G.y > .7) { // a patchwork blanket underfoot
       vec2 q = vP.xz, g = floor(q), f = fract(q) * 2. - 1.; float r = h21(g + .5);
       base = mix(candy(fract(r * 3.7)), vec3(1., .96, .93), .52 + .2 * step(.5, fract(r * 11.)));
@@ -198,7 +201,7 @@ void main() {
     vec4 bl = texture(uBlood, vP.xz * uMapPer);
     if (G.y > .35 && bl.r > .02) { vec4 k = confetti(vP.xz, smoothstep(.02, .8, bl.r) * .8); base = mix(base, k.rgb, k.a); }
     vec3 col = lit(vP, G, soft, V, pow(base, vec3(1.7)), .95, 0., mix(1., vAo, .55) * dark, .5, vec3(0.));
-    if (vGlow > .004) col += mix(uPal[vPal], vec3(1., .86, .62), .7) * vGlow * .5;
+    if (vGlow > .004) col += (vPal > 7 ? base : mix(uPal[vPal], vec3(1., .86, .62), .7)) * vGlow * .5;
     o = vec4(col * uGain, 1.); return;
   }
   float hgt = n.b; n.xy = (n.xy * 2. - 1.) * .62;

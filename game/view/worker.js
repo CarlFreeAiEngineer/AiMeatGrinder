@@ -29,7 +29,7 @@ self.onmessage = async ({ data }) => {
   let r;
   if (job === "city") {
     const city = buildCity(data.map, { rich: data.rich });
-    r = { city, kit: buildKit(city.survey.grinder), softKit: buildSoftKit(), light: bakeLight(data.map, city.survey, city.lamps, city.pools) };
+    r = { city, kit: buildKit(city.survey.grinder), softKit: buildSoftKit(city.survey.grinder), light: bakeLight(data.map, city.survey, city.lamps, city.pools) };
   } else if (job === "body") r = sculpt(data.name, data.rough, data.soft);
   else if (job === "picture") { try { r = await unpack(data.name, data.cell); } catch { r = null; } }
   self.postMessage({ id, r }, [...buffers(r)]);

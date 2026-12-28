@@ -52,10 +52,11 @@ void main() {
     vec3 c = mix(uPlushA, uPlushB, smoothstep(.5 - w1, .5 + w1, vF.y + (nap.b - .5) * .12));
     c = mix(c, uPlushC, smoothstep(.5 - w2, .5 + w2, vF.x + (nap.b - .5) * .08));
     float gloss = 1., wrap = .7; bool stuffing = vKind == 4 || vKind == 5 || (vKind == 1 && vPart > 15) || inside;
-    if (stuffing) c = vec3(1., .97, .93); else if (vKind == 1) c = vec3(1., .98, .94), gloss = .4; else if (vKind == 2) c = vec3(1., .82, .45); else if (vKind == 6) c = uPlushC;
+    if (stuffing) c = vec3(1., .97, .93); else if (vKind == 1) c = vec3(1., .98, .94), gloss = .4; else if (vKind == 2) c = vec3(1., .82, .45); else if (vKind == 6) c = uPlushC; else if (vKind == 7) c = candy(fract(uSeed * .73 + float(vPart) * .31)), gloss = .22;
     if (vKind == 0 && !inside) {
       // Where it has been hurt it has been mended, with patches and big stitches
-      float hurt = big + uHarm.x * .5 - .86; if (hurt > 0.) { c = mix(c, candy(fract(uSeed * .37 + .15)), .6) * (.9 + .16 * step(.5, fract((vB.x + vB.y) * 14.))); }
+      float hurt = big + uHarm.x * .5 - .86; if (vB.x > 0. && abs(vB.z) < .16 && vB.y > .4 && vB.y < 1.15) hurt = -1.; // no patch low on the front, where it would look like something else
+      if (hurt > 0.) { c = mix(c, candy(fract(uSeed * .37 + .15)), .6) * (.9 + .16 * step(.5, fract((vB.x + vB.y) * 14.))); }
       float st = smoothstep(.025, .012, abs(hurt - .012)) * step(.42, fract((vB.x - vB.y + vB.z) * 22.)); c = mix(c, vec3(.42, .26, .3), st * step(.05, uHarm.x));
       if (uBrand.w * dot(uBrand.rgb, vec3(1.)) > 0.) { vec2 q = (aw.x > .5 ? vB.zy : aw.y > .5 ? vB.xz : vB.xy) * 7.; q.x += .5 * floor(mod(q.y, 2.)); c = mix(c, mix(uBrand.rgb, vec3(1.), .25), smoothstep(.25, .2, length(fract(q) - .5)) * step(vF.x, .4) * step(vF.y, .4)); }
       c = mix(c, candy(fract(floor(nap.r * 23.) * .37)), smoothstep(.7, .74, nap.g + uHarm.y * .16) * .8); // confetti caught in the fur

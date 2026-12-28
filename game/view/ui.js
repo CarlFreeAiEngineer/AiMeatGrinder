@@ -18,6 +18,14 @@ const HOW = {
   crusher: "fed the crusher", saw: "fed the saw", acid: "drowned in acid", fire: "cooked", grinder: "fed the Grinder", door: "shut the door on", trapdoor: "dropped", spikes: "spiked", fall: "threw down", starved: "starved",
 };
 const ALONE = { crusher: "was crushed", saw: "met the saw", acid: "melted in acid", fire: "burned", grinder: "went down the Grinder", door: "was caught in a door", trapdoor: "fell through the floor", spikes: "stepped on spikes", fall: "fell to pieces", starved: "starved" };
+const HOW_SOFT = {
+  claws: "tickled", bite: "nibbled", pounce: "leapt on", fist: "booped", blade: "ballooned", pincer: "pinched the cheeks of", spit: "blew a raspberry at", cleaver: "pillow-fought", nailgun: "blew bubbles at", scatter: "surprised", lance: "noodled", mortar: "served pie to",
+  crusher: "tucked in", saw: "introduced a daisy to", acid: "gave custard to", fire: "showered with petals", grinder: "sent for a very long nap", door: "closed the door gently on", trapdoor: "sent down the slide", spikes: "gave flowers to", fall: "helped down", starved: "missed snack time with",
+};
+const ALONE_SOFT = { crusher: "was tucked in by a sunflower", saw: "met a daisy", acid: "went for a swim in the custard", fire: "was showered with petals", grinder: "went for a very long nap", door: "was hugged by a door", trapdoor: "went down the slide", spikes: "stopped to smell the flowers", fall: "needed a sit-down", starved: "missed snack time" };
+const SOFT_NAME = { hound: "bunny", brute: "clown", stalker: "giraffe", crawler: "caterpillar", wretch: "teddy bear", cleaver: "pillow", nailgun: "bubble wand", scatter: "party popper", lance: "pool noodle", mortar: "pie launcher", teeth: "nibbles", fists: "big gloves", blades: "balloons", pincers: "mittens", claws: "tickles", "Most kills": "Most hugs", kill: "hug", kills: "hugs" };
+/** The word for something in the look now shown. */
+const say = (w) => (U.uSoft.value ? SOFT_NAME[w] ?? w : w);
 // The butcher's chart: each body's cuts, drawn facing right
 const CHART = {
   hound: { body: "M26 26 Q40 16 62 20 L70 34 Q58 46 44 38 L28 40Z", head: "M66 20 L80 14 L97 22 L82 25 L95 31 L78 34 L70 32Z", legs: ["M60 38l6 8-3 12h5", "M66 36l7 9-2 13h5", "M28 38l-7 8 5 12h5", "M36 39l-5 8 5 11h5"], tail: "M26 28 Q14 26 5 34" },
@@ -33,17 +41,21 @@ const PAGES = ["Most kills", "Best ever", "Wall of exploits"];
 const maker = (owner) => (owner && owner !== "Guest" ? "made by " + owner : "made by a guest");
 
 export class Glass {
-  constructor(watch, sounds, send) {
+  constructor(watch, sounds, wear) {
     this.w = watch, this.sounds = sounds, this.labels = [], this.shownBody = null;
     for (const [id, mode] of [["b-direct", "direct"], ["b-map", "map"], ["b-follow", "follow"], ["b-eyes", "eyes"]]) $(id).onclick = () => watch.set(mode);
     $("b-prev").onclick = () => watch.next(-1), ($("b-next").onclick = () => watch.next(1));
     $("b-sound").onclick = () => this.sound();
-    this.page = 0, (this.wall = []);
+    $("b-look").onclick = async () => {
+      const b = $("b-look"), to = U.uSoft.value ? "harsh" : "gentle"; b.disabled = true, (b.textContent = "Changing");
+      try { await wear(to); try { localStorage.setItem("look", to); } catch { /* not kept here */ } const u = new URL(location.href); if (u.searchParams.has("look")) u.searchParams.set("look", to), history.replaceState(null, "", u); } finally { b.disabled = false, this.dress(); }
+    };
+    this.page = 0, (this.wall = []), this.dress();
     // The heading turns the page: those alive now, the best there ever were, the cheats they found
     $("board-t").onclick = () => {
       const b = $("board").classList, small = innerWidth <= 760;
       if (small && !b.contains("open")) b.add("open"), (this.page = 0); else { this.page = (this.page + 1) % 3; if (small && !this.page) b.remove("open"); }
-      set("board-t", PAGES[this.page]), set("board-n", ""), $("top").replaceChildren(), delete $("top").dataset.page, this.board(this.w.cast);
+      set("board-t", say(PAGES[this.page])), set("board-n", ""), $("top").replaceChildren(), delete $("top").dataset.page, this.board(this.w.cast);
     };
     $("b-send").onclick = (e) => openDialog("send", e.currentTarget);
     for (const [id, close] of [["send", "b-close"], ["cheat", "x-close"]]) {
@@ -69,12 +81,15 @@ export class Glass {
     });
     watch.on.change = () => this.change(), this.change();
   }
+  /** The words that depend on the look. */
+  dress() { $("b-look").textContent = U.uSoft.value ? "Make it harsh" : "Make it gentle", set("board-t", say(PAGES[this.page])), (this.shown = null); }
   sound() { const on = this.sounds.toggle(); $("b-sound").classList.toggle("on", on), $("b-sound").setAttribute("aria-pressed", on), ($("b-sound").textContent = on ? "Sound on" : "Sound off"); }
   change() { for (const m of ["direct", "map", "follow", "eyes"]) { $("b-" + m).classList.toggle("on", this.w.mode === m), $("b-" + m).setAttribute("aria-pressed", this.w.mode === m); } document.body.dataset.mode = this.w.mode; this.shown = null; }
 
   died(e, c, by) {
     const f = $("feed"), row = el("li"), name = (x) => { const b = el("b", x.brand ? "owned" : "stray", x.info.name); if (x.brand) b.style.color = x.brand.css, row.classList.add("sent"); return b; };
-    if (by && by !== c) row.append(name(by), " " + (HOW[e.how] ?? "killed") + " ", name(c)); else row.append(name(c), " " + (ALONE[e.how] ?? "died"));
+    const soft = U.uSoft.value;
+    if (by && by !== c) row.append(name(by), " " + (soft ? HOW_SOFT[e.how] ?? "hugged" : HOW[e.how] ?? "killed") + " ", name(c)); else row.append(name(c), " " + (soft ? ALONE_SOFT[e.how] ?? "lay down" : ALONE[e.how] ?? "died"));
     if (by?.id === this.w.who || c.id === this.w.who) row.classList.add("mine");
     f.append(row); while (f.children.length > (innerWidth < 700 ? 3 : 6)) f.firstChild.remove();
     setTimeout(() => row.classList.add("old"), 6500), setTimeout(() => row.remove(), 8000);
@@ -84,7 +99,7 @@ export class Glass {
     const box = $("card"); box.hidden = !c || this.w.mode === "map"; if (box.hidden) return;
     const i = c.info;
     if (this.shown !== c.id) {
-      this.shown = c.id, ($("c-name").textContent = i.name), ($("c-owner").textContent = i.stray ? "Stray" : maker(i.owner)), ($("c-body").textContent = c.body);
+      this.shown = c.id, ($("c-name").textContent = i.name), ($("c-owner").textContent = i.stray ? "Stray" : maker(i.owner)), ($("c-body").textContent = say(c.body));
       const s = $("chart"); s.replaceChildren(); this.cuts = {};
       const add = (d, part, line) => { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d), p.setAttribute("class", line ? "line" : "cut"), s.append(p); return p; }, k = CHART[c.body];
       this.cuts.legs = k.legs.map((d) => add(d, "leg", true)); if (k.tail) add(k.tail, "tail", true).classList.add("tail");
@@ -97,8 +112,8 @@ export class Glass {
     this.cuts.legs.forEach((e, k) => e.classList.toggle("gone", !((c.show >> (4 + k)) & 1)));
     $("c-energy").style.transform = `scaleX(${Math.max(0, Math.min(1, (i.energy ?? 0) / 100))})`, ($("c-energy").classList.toggle("low", (i.energy ?? 0) < 20));
     $("c-hp").style.transform = `scaleX(${Math.max(0, c.dead ? 0 : (c.hp ?? 100) / 100)})`;
-    const h = [i.held?.main, i.held?.off].filter(Boolean).map((x) => x.kind + (x.kind !== "cleaver" && x.ammo !== undefined ? " " + x.ammo : "")).join(" + ");
-    set("c-weapon", h || { hound: "teeth", brute: "fists", stalker: "blades", crawler: "pincers", wretch: "claws" }[c.body]), set("c-kills", String(i.kills)), set("c-kills-w", i.kills === 1 ? "kill" : "kills");
+    const h = [i.held?.main, i.held?.off].filter(Boolean).map((x) => say(x.kind) + (x.kind !== "cleaver" && x.ammo !== undefined ? " " + x.ammo : "")).join(" + ");
+    set("c-weapon", h || say({ hound: "teeth", brute: "fists", stalker: "blades", crawler: "pincers", wretch: "claws" }[c.body])), set("c-kills", String(i.kills)), set("c-kills-w", say(i.kills === 1 ? "kill" : "kills"));
   }
   thought(c) {
     const t = $("thought"), fresh = c && !c.dead && c.info.thought && U.uTime.value - (c.info.saidAt ?? U.uTime.value) < 7 && this.w.mode !== "map", text = fresh ? c.info.thought : "";
@@ -129,7 +144,7 @@ export class Glass {
   }
   /** Somebody sent a creature in: say its name, large. */
   arrive(c) {
-    const b = $("enter"); $("e-name").textContent = c.info.name, ($("e-by").textContent = maker(c.info.owner) + ", a " + c.body), b.style.setProperty("--brand", c.brand.css);
+    const b = $("enter"); $("e-name").textContent = c.info.name, ($("e-by").textContent = maker(c.info.owner) + ", a " + say(c.body)), b.style.setProperty("--brand", c.brand.css);
     b.hidden = false, b.classList.remove("on"), void b.offsetWidth, b.classList.add("on"), clearTimeout(this.gone), (this.gone = setTimeout(() => (b.hidden = true), 4600));
   }
   /** Names over the heads of those seen from above, and of those sent by AIs from anywhere. */

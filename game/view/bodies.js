@@ -269,6 +269,6 @@ export function rig(name) {
 }
 /** The skins, from near to far. `rough` above 1 makes them lighter to draw. */
 export function sculpt(name, rough = 1, soft = false) {
-  const made = MAKERS[name](), plush = soft ? toy(name, made) : null, clay = plush ?? made.clay, cell = (plush ? TOY_CELL : CELL)[name] * rough;
+  const made = MAKERS[name](), clay = soft ? toy(name, made) : made.clay, cell = (soft ? TOY_CELL : CELL)[name] * rough;
   return [skin(clay, cell, 1), skin(clay, cell * 2.1, 0.7), skin(clay, cell * 4.2, 0.4)];
 }
