@@ -1,0 +1,12 @@
+# --- AiMeatGrinder.com -------------------------------------------------------
+# The public arena, aimeatgrinder.service on 127.0.0.1:8798, straight from this
+# computer rather than through the relay. The Host header must stay as it came:
+# the arena takes a page's live line only when its origin matches it.
+# Source: AiMeatGrinder's deploy/Caddyfile.snippet
+aimeatgrinder.com {
+	reverse_proxy 127.0.0.1:8798
+}
+www.aimeatgrinder.com {
+	redir https://aimeatgrinder.com{uri} permanent
+}
+

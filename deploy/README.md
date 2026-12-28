@@ -2,7 +2,9 @@
 
 The arena runs on ordinarydata.com as `aimeatgrinder.service`, from the checkout `~/Desktop/prjx/AiMeatGrinder`, with the Endless Mind host program in `~/Desktop/prjx/EveryGame`. It is reached through the relay at https://ai-meat-grinder.relay.endlessmind.com/. That name is `link` in `game/card.json`; the game's four words, https://panther-solar-alter-someone.relay.endlessmind.com/, lead there.
 
-**Both links depend on one file,** `game/.data/realm-secret.txt` in that checkout. It is not in Git: keep a copy, never show it, and never run a second arena with it at the same time. `game/.data/` also holds the best-ever list and the owners' records.
+**The address to give people is https://AiMeatGrinder.com/.** The domain is at Cloudflare (registered 2026-12-27 for a year, automatic renewal off, so renew it by 27 December 2027); its `A` records, `@` and `www`, point at the server, not proxied. Caddy there passes it straight to the arena's own port, 8798, as in [Caddyfile.snippet](Caddyfile.snippet), so it keeps working when the relay does not. `www` leads to the plain name.
+
+**Both relay links depend on one file,** `game/.data/realm-secret.txt` in that checkout. It is not in Git: keep a copy, never show it, and never run a second arena with it at the same time. `game/.data/` also holds the best-ever list and the owners' records.
 
 **Update it** after the tests pass and the change is pushed:
 
