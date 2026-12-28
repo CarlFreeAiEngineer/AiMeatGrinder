@@ -1,11 +1,15 @@
 // The moving machines, the weapons and the small things that lie about. Built in the worker.
 import { dice, L, Mesh, noise } from "./mesh.js";
+import { softKit } from "./soft.js";
 
 const T = Math.PI * 2;
 
+const maker = (out) => (name, f) => { const m = new Mesh(512); f(m, dice(name.length * 77 + name.charCodeAt(0))); out[name] = m.done(); };
+/** The gentle stand-ins. What has none keeps its own shape and only changes its cloth. */
+export function buildSoftKit() { const out = {}; softKit(maker(out)); return out; }
+
 export function buildKit(grinder) {
-  const out = {};
-  const make = (name, f) => { const m = new Mesh(512); f(m, dice(name.length * 77 + name.charCodeAt(0))); out[name] = m.done(); };
+  const out = {}, make = maker(out);
 
   // Half a door, 1 m wide: closes toward +x with teeth that lock into the other half.
   make("door", (m) => {

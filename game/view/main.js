@@ -19,12 +19,14 @@ const canvas = $("stage");
 const step = (t, words) => { $("load-b").style.transform = `scaleX(${t})`; if (words) $("load-t").textContent = words; };
 
 let renderer;
-try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: "high-performance" }); }
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, preserveDrawingBuffer: ask.has("test"), stencil: false, powerPreference: "high-performance" }); }
 catch { step(0, "This browser cannot draw in 3D (it needs WebGL 2). Another browser, or a newer one, will do."); throw new Error("No WebGL 2"); }
 renderer.autoClear = false, renderer.info.autoReset = false, (renderer.shadowMap.enabled = false);
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(), setTimeout(() => location.reload(), 800); });
 
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 0.07, 160), post = new Post(renderer), sounds = new Sounds();
+let look = ask.get("look") === "gentle" ? "gentle" : "harsh"; // how the same fight is shown
+U.uSoft.value = look === "gentle" ? 1 : 0;
 let place, cast, fx, watch, glass, marks, geos, frame = 0, last = 0, ready = false, hello = null, starting = false;
 
 // ---- how much to draw ----
@@ -92,7 +94,19 @@ const work = (w, m) => new Promise((ok) => { waiting.set(++jobs, ok), w.postMess
 const rough = phone ? 1.35 : 1, size = phone || (navigator.deviceMemory ?? 8) <= 4 ? 512 : 1024;
 let done = 0; const tick = (n, words) => step((done += n), words);
 // The skins and materials are the same for every district: start on them before the server answers
-const skins = Promise.all(BODIES.map((name, k) => work(k % 2 ? worker : second, { job: "body", name, rough }).then((r) => (tick(0.08), [name, r.map(skinGeometry)]))));
+const sewn = {};
+const bodies = (which) => (sewn[which] ??= Promise.all(BODIES.map((name, k) => work(ready || k % 2 === 0 ? second : worker, { job: "body", name, rough, soft: which === "gentle" }).then((r) => (ready || tick(0.08), [name, r.map(skinGeometry)])))).then(Object.fromEntries));
+bodies(look);
+/** Show the same fight the other way. Every shape has a counterpart, so nothing has to start again. */
+async function wear(which) {
+  if (which === look || !ready) return;
+  const [from, to] = await Promise.all([bodies(look), bodies(which)]); if (which === look) return;
+  const twin = new Map();
+  for (const b of BODIES) from[b].forEach((g, k) => (twin.set(g, to[b][k]), (geos[b][k] = to[b][k])));
+  for (const k in place.softKit) { const g = which === "gentle" ? place.softKit[k] : place.hardKit[k]; twin.set(place.kit[k], g), (place.kit[k] = g); }
+  scene.traverse((o) => { const g = twin.get(o.geometry); if (g) o.geometry = g; });
+  look = which, (U.uSoft.value = look === "gentle" ? 1 : 0);
+}
 U.uNoise.value = noiseTexture(), (U.uEnv.value = mirrorRoom(renderer));
 const paints = materials(renderer, size, () => tick(0.01));
 
@@ -107,13 +121,13 @@ function shutTraps(map) {
 async function begin(m) {
   const [map, opened] = shutTraps(m.map); m = { ...m, map };
   starting = true, step(done, "Lighting the furnaces");
-  const [tex, data, bodies] = await Promise.all([paints, work(worker, { job: "city", map: m.map, rich: phone ? 1 : 2 }), skins]);
-  geos ??= Object.fromEntries(bodies), step(0.9, "Letting them in");
+  const [tex, data, made] = await Promise.all([paints, work(worker, { job: "city", map: m.map, rich: phone ? 1 : 2 }), bodies(look)]);
+  geos ??= Object.fromEntries(BODIES.map((b) => [b, [...made[b]]])), step(0.9, "Letting them in");
   [U.uTexC.value, U.uTexN.value] = tex.maps;
   if (place) location.reload();
   const l = data.light; [U.uLight.value, U.uDir.value] = lightBox(l);
   U.uBoxAt.value.set(0, l.y0, 0), U.uBoxPer.value.set(1 / l.size[0], 1 / (l.y1 - l.y0), 1 / l.size[2]), U.uMapPer.value.set(1 / (m.map.w * 2), 1 / (m.map.h * 2));
-  place = new Place(scene, m.map, m.movers, data), (fx = new Effects(scene, place, renderer, m.map)), (cast = new Cast(scene, place, fx, geos)), (marks = new Marks(scene, place)), (watch = new Watch(camera, place, cast, canvas)), (glass = new Glass(watch, sounds));
+  place = new Place(scene, m.map, m.movers, data, look === "gentle"), (fx = new Effects(scene, place, renderer, m.map)), (cast = new Cast(scene, place, fx, geos)), (marks = new Marks(scene, place)), (watch = new Watch(camera, place, cast, canvas)), (glass = new Glass(watch, sounds));
   fx.sounds = sounds, (glass.wall = hello.wall ?? []), (cast.on.arrive = (c) => { watch.welcome(c), glass.arrive(c); });
   cast.on.die = (e, c, by) => { watch.died(c, by), glass.died(e, c, by); };
   let slowFor = 0; watch.on.slow = (s) => { if (cast.lag < 5) slowFor = s; }, (begin.slow = (dt) => { slowFor -= dt, (cast.slow = slowFor > 0 ? 0.35 : 1); });
@@ -189,7 +203,8 @@ function loop(t) {
   // The eye gets used to dark and bright places
   const l = place.light, [nx, ny, nz] = l.size, p = camera.position, q = watch.above ? null : ((Math.max(0, Math.min(nz - 1, Math.floor(p.z))) * ny + Math.max(0, Math.min(ny - 1, Math.floor(((p.y - l.y0) / (l.y1 - l.y0)) * ny)))) * nx + Math.max(0, Math.min(nx - 1, Math.floor(p.x)))) * 4;
   const lum = q === null ? 0.9 : half(l.light[q]) * 0.35 + half(l.light[q + 1]) * 0.55 + half(l.light[q + 2]) * 0.1, wantE = watch.above ? 1.5 : Math.max(0.85, Math.min(2.8, 1.5 / Math.pow(Math.max(0.12, lum), 0.45)));
-  f.uExp.value += (wantE - f.uExp.value) * (watch.fresh ? 1 : Math.min(1, dt * 2.5)), (post.fogM.uniforms.uThick.value = watch.above ? 0.016 : 0.009), (post.fogM.uniforms.uFar.value = watch.above ? 400 : 60);
+  const gentle = look === "gentle";
+  f.uExp.value += ((gentle ? 1.25 : wantE) - f.uExp.value) * (watch.fresh ? 1 : Math.min(1, dt * 2.5)), (post.fogM.uniforms.uThick.value = gentle ? 0.002 : watch.above ? 0.016 : 0.009), (post.fogM.uniforms.uFar.value = watch.above ? 400 : 60);
   if (tier === "high" && !watch.above) drawShadow(c ? c.pos : p); else U.uShadowOn.value = 0; if (tier === "high" && !watch.above) U.uShadowOn.value = 1;
   post.render(scene, camera, frame);
   sounds.hear(camera, dt, watch.above), glass.step(cast, c, camera, watch.above, frame);
@@ -214,6 +229,8 @@ globalThis.grinder = {
   sounds,
   get ready() { return ready; }, get place() { return place; }, get cast() { return cast; }, get fx() { return fx; }, get watch() { return watch; }, U, post, scene, camera, renderer, climb,
   fix(e, a, f = 58) { this.pose = (cam) => { cam.position.set(...e), cam.lookAt(...a), (cam.fov = f), (cam.near = 0.07), (cam.far = 200), (watch.above = false), cam.updateProjectionMatrix(), cam.updateMatrixWorld(); }; }, free() { this.pose = null; },
+  wear, get look() { return look; },
+  hold(on) { renderer.setAnimationLoop(on ? null : loop); }, // for taking pictures
   stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, tier, rung, px: [post.w, post.h], shown: cast?.near.length, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, programs: renderer.info.programs.length }),
 };
 const line = { onMessage, onOpen: () => ($("line").hidden = true), onClose: () => { if (ready) $("line").hidden = false; } };

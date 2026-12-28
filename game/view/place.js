@@ -14,17 +14,20 @@ void main() {
   float scum = smoothstep(1.02, 1.2, h), hot = smoothstep(.98, .7, h);
   vec3 c = lit(vP, vec3(0., 1., 0.), N, V, mix(vec3(.05, .16, .01), vec3(.16, .15, .05), scum), mix(.06, .6, scum), 0., 1., .3, vec3(.02, .1, 0.));
   float ring = 0.; for (int k = 0; k < 3; k++) { vec2 g = floor(vP.xz * .9 + float(k) * 7.3), f = fract(vP.xz * .9 + float(k) * 7.3) - .5; float r = fract(sin(dot(g, vec2(41.3, 289.1)) + float(k)) * 4375.5), t = fract(uTime * (.25 + r * .3) + r); float d = length(f - (vec2(r, fract(r * 7.)) - .5) * .5); ring += smoothstep(.03, 0., abs(d - t * .22)) * (1. - t) + smoothstep(.05 * t, 0., d) * step(t, .3); }
+  if (uSoft > .5) { o = vec4(lit(vP, vec3(0., 1., 0.), N, V, mix(vec3(.98, .70, .22), vec3(1., .86, .5), scum), .35, 0., 1., .6, vec3(.5, .3, .1)) * uGain, 1.); return; } // warm custard
   c += vec3(.22, 1., .05) * (.16 + 1.15 * hot * hot + ring * 1.1) * (1. - scum * .8) * (.5 + .5 * max(dot(N, V), 0.));
   o = vec4(c * uGain, 1.);
 }`;
 
 export class Place {
-  constructor(scene, map, movers, data) {
-    const { city, kit, light } = data;
+  constructor(scene, map, movers, data, gentle = false) {
+    const { city, kit, softKit, light } = data;
     this.map = map, this.movers = movers, this.s = city.survey, this.data = city, this.light = light;
     this.root = new THREE.Group(), scene.add(this.root);
     this.mat = surface({ cutTop: true }), this.moving = surface({ wet: 0.5, cutTop: true }), this.tinted = surface({ tint: true, wet: 0.6, cutTop: true }), this.both = surface({ both: true, wet: 0.4, cutTop: true });
     this.kit = Object.fromEntries(Object.entries(kit).map(([k, m]) => [k, geometry(m)]));
+    this.softKit = Object.fromEntries(Object.entries(softKit).map(([k, m]) => [k, geometry(m)]));
+    this.hardKit = { ...this.kit }; if (gentle) Object.assign(this.kit, this.softKit);
     this.chunks = city.chunks.map((c) => {
       const m = new THREE.Mesh(geometry(c), this.mat);
       m.matrixAutoUpdate = false, (m.cx = c.cx), (m.cy = c.cy), this.root.add(m);
@@ -69,10 +72,10 @@ export class Place {
     this.topMat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3, uniforms: { ...U, uWall: { value: this.wallTexture() } },
       vertexShader: "uniform float uCut; out vec3 vP; void main(){ vP = vec3(position.x, uCut, position.z); gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.); }",
-      fragmentShader: `precision highp sampler3D; in vec3 vP; out vec4 o; uniform sampler2D uNoise, uWall; uniform sampler3D uLight; uniform vec3 uBoxAt, uBoxPer; uniform vec2 uMapPer; uniform float uGain;
+      fragmentShader: `precision highp sampler3D; in vec3 vP; out vec4 o; uniform sampler2D uNoise, uWall; uniform sampler3D uLight; uniform vec3 uBoxAt, uBoxPer; uniform vec2 uMapPer; uniform float uGain, uSoft;
         void main(){ float w = texture(uWall, vP.xz * uMapPer).r; float e = smoothstep(1., .55, w);
           vec3 l = texture(uLight, (vP - vec3(0., 1.5, 0.) - uBoxAt) * uBoxPer).rgb; float n = texture(uNoise, vP.xz * .07).r;
-          vec3 c = vec3(.010, .009, .011) * (.6 + n) + l * (.012 + .16 * e * e * e); o = vec4(c * uGain, 1.); }`,
+          vec3 c = vec3(.010, .009, .011) * (.6 + n) + l * (.012 + .16 * e * e * e); if (uSoft > .5) c = mix(vec3(.62, .48, .72), vec3(1., .85, .9), e * e) * (.7 + .3 * n); o = vec4(c * uGain, 1.); }`,
     });
     this.top = new THREE.Mesh(g, this.topMat), this.top.frustumCulled = false, this.top.visible = false, this.root.add(this.top);
   }

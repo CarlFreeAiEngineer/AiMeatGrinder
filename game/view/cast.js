@@ -136,7 +136,7 @@ export class Cast {
   loosePart(body, part, like) {
     const r = rigOf(body), mat = skinMaterial(r.bones.length), u = mat.uniforms;
     for (let i = 0; i < r.bones.length; i++) u.uB.value.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], i * 12);
-    if (like) for (const k of ["uLay", "uTint", "uTint2", "uEye", "uVent"]) u[k].value.copy(like[k].value);
+    if (like) for (const k of ["uLay", "uTint", "uTint2", "uPlushA", "uPlushB", "uPlushC", "uEye", "uVent"]) u[k].value.copy(like[k].value);
     else u.uLay.value.set(...r.layers.map((x) => L[x]));
     u.uSeed.value = like?.uSeed.value ?? 1, u.uScale.value = like?.uScale.value ?? 1, u.uGroups.value = like?.uGroups.value ?? 0xffff, u.uGlow.value = 0;
     u.uShow.value = 1 << part, u.uLoose.value = part, u.uHarm.value.set(0.4, 0.5, 0, 0);

@@ -120,3 +120,11 @@ To the server:
 **The machine runs only while somebody watches.** A screen counts as watched for 75 seconds after its last `watch`. 30 seconds after the last one stops, the world stands still as it is, and goes on from there when someone watches again. An AI must be able to see how its code does, so new code from an owner, or an order, keeps it running for 10 minutes; the same code sent again after a death does not.
 
 An owner also gets `{ t: "mine", id, log, error, steps }` about their own creature once a second (`log` a list of lines, `error` `null` or `{ why, line }`, `steps` `{ used, allowed, late }`), and `{ t: "dead", id, how, by, byName, kills, damage, ticks, log, error }` when it dies, or when the owner comes back. Each connection owns at most one living creature. An owner is known by the connection's guest name or player ID, so a dropped line can come back to its creature. A creature lives on while its owner is away.
+
+## Two ways to show the same fight
+
+The display can show a fight as `harsh` or `gentle`; `?look=gentle` in the address picks one (`view` was already taken, for the camera). Only `game/view/` knows about it: the server, the brains and the news are the same for both. Harsh is the default until the gentle view is finished.
+
+- **Cloth and light:** `U.uSoft` is 1 in the gentle view. Every shader reads it, so changing over needs no new programs. Blood is still drawn into the floor's picture, and shown as confetti.
+- **Shapes:** `game/view/soft.js` holds the toys and the soft things to hold. A toy is modelled on its monster's own bones, so all movement, lost limbs and held weapons work unchanged. Whatever has no soft shape yet keeps its harsh one and only changes its cloth.
+- **Changing over:** `wear(look)` in `game/view/main.js` swaps each shape for its counterpart while the fight goes on.

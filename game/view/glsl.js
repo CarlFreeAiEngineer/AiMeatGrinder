@@ -6,7 +6,7 @@ export const LIGHTS = 6; // moving lights at once, at most
 
 /** Values every material shares. */
 export const U = {
-  uTime: { value: 0 },
+  uTime: { value: 0 }, uSoft: { value: 0 }, // uSoft: 1 in the gentle view, 0 in the harsh one
   uLight: { value: null }, uDir: { value: null }, uBoxAt: { value: new THREE.Vector3() }, uBoxPer: { value: new THREE.Vector3() },
   uTexC: { value: null }, uTexN: { value: null }, uNoise: { value: null }, uEnv: { value: null }, uBlood: { value: null }, uHole: { value: null },
   uMapPer: { value: new THREE.Vector2(1 / 96, 1 / 96) },
@@ -26,7 +26,7 @@ uniform vec3 uBoxAt, uBoxPer;
 uniform samplerCube uEnv;
 uniform vec4 uLP[NL];
 uniform vec3 uLC[NL];
-uniform float uTime;
+uniform float uTime, uSoft;
 #ifdef SHADOW
 uniform sampler2DShadow uShadowTex; uniform mat4 uShadowMat; uniform float uShadowOn;
 float shadowAt(vec3 P, vec3 N) {
@@ -41,6 +41,21 @@ float shadowAt(vec3 P, vec3 N) {
   return mix(1., mix(a * .25, 1., edge), uShadowOn);
 }
 #endif
+/** Sweet-shop colours, for the gentle view. */
+vec3 candy(float h) { return .5 + .42 * cos(6.2832 * (h + vec3(0., .36, .66))) * vec3(.9, .75, .85) + vec3(.1, .04, .1); }
+float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+/** Confetti where the harsh view has blood: colour, and how much of it covers this spot. */
+vec4 confetti(vec2 p, float much) {
+  vec4 o = vec4(0.);
+  for (int k = 0; k < 2; k++) {
+    vec2 q = p * (9. + float(k) * 4.) + float(k) * 3.7, g = floor(q), f = fract(q) - .5; float r = h21(g), r2 = h21(g + 7.1), a = r * 6.283;
+    f -= (vec2(r, r2) - .5) * .4; f = mat2(cos(a), sin(a), -sin(a), cos(a)) * f;
+    float d = r2 < .5 ? length(f) - .24 : max(abs(f.x) - .34, abs(f.y) - .11), w = fwidth(q.x) + fwidth(q.y);
+    float on = smoothstep(w * .5 + .01, -w * .5 - .01, d) * step(fract(r * 17.3 + r2 * 5.), much);
+    o = mix(o, vec4(candy(fract(r2 * 9.)), 1.), on);
+  }
+  return o;
+}
 vec3 boxed(vec3 p) { return (p - uBoxAt) * uBoxPer; }
 float ggx(float nh, float a) { float a2 = a * a, d = nh * nh * (a2 - 1.) + 1.; return a2 / (3.1416 * d * d); }
 /** All the light that leaves a point toward the eye. */
@@ -48,6 +63,7 @@ vec3 lit(vec3 P, vec3 G, vec3 N, vec3 V, vec3 base, float rough, float metal, fl
   vec3 at = boxed(P + G * .55);
   vec3 F = texture(uLight, at).rgb;
   vec3 D = texture(uDir, at).xyz * 2. - 1.;
+  if (uSoft > .5) F = vec3(1., .96, .98) * (.55 + .3 * min(1.6, dot(F, vec3(.3, .55, .15)))) + F * .12; // a nursery is lit from everywhere
   float w = clamp(length(D), 0., 1.); vec3 L = D / max(w, .001);
   vec3 f0 = mix(vec3(.045), base, metal), dif = base * (1. - metal);
   float nv = max(dot(N, V), .02);
@@ -74,7 +90,7 @@ vec3 lit(vec3 P, vec3 G, vec3 N, vec3 V, vec3 base, float rough, float metal, fl
   float fe = pow(1. - nv, 5.);
   vec3 ks = f0 + (max(vec3(1. - rough), f0) - f0) * fe;
   c += env * (far * .8 + F * .2) * ks * ao * ao * 1.25;
-  c *= mix(.42, 1., sh);
+  c *= mix(mix(.42, .72, uSoft), 1., sh);
   for (int k = 0; k < NL; k++) {
     vec3 d = uLP[k].xyz - P; float d2 = dot(d, d), r = uLP[k].w;
     float e = max(0., 1. - d2 / (r * r)); if (e <= 0.) continue;
@@ -121,6 +137,11 @@ uniform vec3 uPal[8];
 uniform float uCut, uWet, uGain, uNear;
 out vec4 o;
 // By layer: base roughness, how metal, how much smoother where it is bright, wetness
+// The gentle view's cloth, by layer
+const vec3 CLOTH[15] = vec3[15](
+  vec3(.62, .78, .95), vec3(.98, .72, .78), vec3(.99, .70, .76), vec3(1., .84, .86), vec3(1., .95, .84),
+  vec3(.74, .90, .80), vec3(.99, .82, .66), vec3(.95, .93, .99), vec3(.80, .74, .96), vec3(.78, .84, .98),
+  vec3(.88, .82, .96), vec3(.99, .97, .95), vec3(1., .78, .82), vec3(1., .98, .95), vec3(.70, .90, .88));
 const vec4 S[15] = vec4[15](
   vec4(.46, .75, .22, .8), vec4(.72, .25, .15, .6), vec4(.34, 0., .1, .5), vec4(.42, 0., .1, .5), vec4(.6, 0., .2, .5),
   vec4(.5, .7, .25, 1.), vec4(.75, 0., .1, .5), vec4(.34, 0., .1, .8), vec4(.55, .45, .2, .8), vec4(.45, .7, .2, .7),
@@ -155,6 +176,31 @@ void main() {
   #endif
   vec3 c = texture(uTexC, vec3(uv, float(vLayer))).rgb;
   vec3 n = texture(uTexN, vec3(uv, float(vLayer))).rgb;
+  if (uSoft > .5) {
+    vec3 base = CLOTH[vLayer] * mix(vec3(1.), vTint, .3); vec2 lean = vec2(0.); float dark = 1.;
+    float weave = texture(uNoise, vUv * 5.3).b - .5;
+    if (vLayer == 13) base = mix(base, vec3(.50, .70, .98), smoothstep(-.12, .12, sin(vUv.y * 70.) - .35) * .75); // pillow ticking
+    else if (vProp < .5 && G.y > .7) { // a patchwork blanket underfoot
+      vec2 q = vP.xz, g = floor(q), f = fract(q) * 2. - 1.; float r = h21(g + .5);
+      base = mix(candy(fract(r * 3.7)), vec3(1., .96, .93), .52 + .2 * step(.5, fract(r * 11.)));
+      if (fract(r * 23.) < .22) base = mix(base, vec3(1.), .6 * smoothstep(.16, .13, length(fract(q * 5.) - .5)));
+      else if (fract(r * 23.) < .4) base *= 1. - .1 * step(.5, fract(q.x * 5.)) - .1 * step(.5, fract(q.y * 5.));
+      vec2 e = abs(f); float seam = max(e.x, e.y); lean = f * e * e * e * .55; dark = 1. - .4 * smoothstep(.93, 1., seam);
+      float along = e.x > e.y ? q.y : q.x; base = mix(base, vec3(1.), .8 * smoothstep(.02, .008, abs(seam - .88)) * step(.4, fract(along * 11.)));
+    } else { // quilting: diamonds with a button where the seams cross
+      vec2 q = vec2(vUv.x + vUv.y, vUv.x - vUv.y) * (vProp > .5 ? 2. : 1.05), f = fract(q) * 2. - 1., e = abs(f);
+      lean = vec2(f.x * e.x + f.y * e.y, f.x * e.x - f.y * e.y) * .75; float seam = max(e.x, e.y);
+      dark = 1. - .38 * smoothstep(.86, 1., seam); float b = length((1. - e)); // 0 at the crossing
+      base *= .95 + .1 * h21(floor(q)); if (b < .2) base = mix(base, vec3(1., .97, .9), .8), dark = mix(.65, 1., smoothstep(.2, .1, b));
+    }
+    vec3 soft = normalize(G + (lean.x * T + lean.y * B) * .8 + weave * .12 * (T - B));
+    base *= .95 + .16 * weave;
+    vec4 bl = texture(uBlood, vP.xz * uMapPer);
+    if (G.y > .35 && bl.r > .02) { vec4 k = confetti(vP.xz, smoothstep(.02, .8, bl.r) * .8); base = mix(base, k.rgb, k.a); }
+    vec3 col = lit(vP, G, soft, V, pow(base, vec3(1.7)), .95, 0., mix(1., vAo, .55) * dark, .5, vec3(0.));
+    if (vGlow > .004) col += mix(uPal[vPal], vec3(1., .86, .62), .7) * vGlow * .5;
+    o = vec4(col * uGain, 1.); return;
+  }
   float hgt = n.b; n.xy = (n.xy * 2. - 1.) * .62;
   // Small bumps that fall between pixels turn into a duller shine, not into sparks
   float busy = clamp(dot(fwidth(n.xy), vec2(1.)) * .55, 0., .45);

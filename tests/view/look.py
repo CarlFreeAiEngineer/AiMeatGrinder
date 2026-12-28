@@ -64,14 +64,14 @@ def slow_line(target: str, mbit: float, delay: float = 0.04) -> int:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--url"), p.add_argument("--size", default="1440x900"), p.add_argument("--phone", action="store_true"), p.add_argument("--q", default="")
-    p.add_argument("--uncap", action="store_true", help="draw as fast as it can, to measure"), p.add_argument("--slow", type=float, help="with --url: over a line of so many Mbit a second"), p.add_argument("--query", default=""), p.add_argument("steps", nargs="*")
+    p.add_argument("--uncap", action="store_true", help="draw as fast as it can, to measure"), p.add_argument("--slow", type=float, help="with --url: over a line of so many Mbit a second"), p.add_argument("--query", default=""), p.add_argument("--crowd", type=int, default=50, help="how many creatures the stand-in server makes"), p.add_argument("--gpu", default="metal" if sys.platform == "darwin" else "d3d11" if sys.platform == "win32" else "default", help="how the browser draws; swiftshader needs no graphics chip"), p.add_argument("steps", nargs="*")
     a = p.parse_args()
     w, h = map(int, a.size.split("x"))
     if a.slow: a.url = f"http://localhost:{slow_line(a.url or f'http://127.0.0.1:{serve()}/', a.slow)}/"
-    base = a.url or f"http://127.0.0.1:{serve()}/game/index.html?fake"
+    base = a.url or f"http://127.0.0.1:{serve()}/game/index.html?fake={a.crowd}"
     url = base + ("&" if "?" in base else "?") + "test" + (f"&q={a.q}" if a.q else "") + (f"&{a.query}" if a.query else "")
     with sync_playwright() as pw:
-        b = pw.chromium.launch(channel="chromium", headless=True, args=["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist", "--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required", "--mute-audio", *(["--disable-frame-rate-limit", "--disable-gpu-vsync"] if a.uncap else [])])
+        b = pw.chromium.launch(channel="chromium", headless=True, args=[f"--use-angle={a.gpu}", "--enable-gpu", "--ignore-gpu-blocklist", "--enable-unsafe-swiftshader", "--enable-precise-memory-info", "--autoplay-policy=no-user-gesture-required", "--mute-audio", *(["--disable-frame-rate-limit", "--disable-gpu-vsync"] if a.uncap else [])])
         c = b.new_context(viewport={"width": 390, "height": 844} if a.phone else {"width": w, "height": h}, device_scale_factor=2 if a.phone else 1, is_mobile=a.phone, has_touch=a.phone)
         page = c.new_page()
         said: dict[str, int] = {}
@@ -94,7 +94,8 @@ def main() -> None:
             k, _, v = s.partition(":")
             if k == "wait": page.wait_for_timeout(float(v) * 1000)
             elif k == "key": page.keyboard.press(v)
-            elif k == "shot": page.screenshot(path=str(SHOTS / f"{v}.jpg"), type="jpeg", quality=88)
+            elif k == "shot":  # held still meanwhile, or a machine without a graphics chip never gets round to it
+                page.evaluate("grinder.hold?.(true)"), page.screenshot(path=str(SHOTS / f"{v}.jpg"), type="jpeg", quality=88), page.evaluate("grinder.hold?.(false)")
             elif k == "eval": print(json.dumps(page.evaluate(v))[:3000])
             elif k == "js": print(json.dumps(page.evaluate(Path(v).read_text(encoding="utf-8")))[:3000])
             elif k == "tap": page.click(v)

@@ -32,6 +32,7 @@ ${LIGHT_GLSL}
 in vec3 vP; in vec3 vN; in vec3 vB; in vec3 vBn; in float vAo; in vec2 vF; flat in int vPart; flat in int vKind;
 uniform sampler2DArray uTexC, uTexN; uniform sampler2D uNoise;
 uniform ivec3 uLay; uniform vec3 uTint, uTint2, uEye, uVent; uniform vec4 uHarm; // hurt, bloody, burnt, melting
+uniform vec3 uPlushA, uPlushB, uPlushC;
 uniform vec4 uBrand; uniform float uGhost, uNear, uSeed, uScale, uGlow, uOpen, uGain;
 out vec4 o;
 ${SHOWN}
@@ -44,6 +45,32 @@ void main() {
   float big = texture(uNoise, b.xy * .55 + b.z * .41).r, mid = texture(uNoise, b.zy * 1.3 + b.x * .9).g, fine = texture(uNoise, b.xz * 2.6 + b.y * 2.1).b;
   float melt = uHarm.w;
   if (melt > 0.) { float k = big * .5 + mid * .35 + fine * .15 - melt * 1.05 + .16; if (k < 0.) discard; }
+  if (uSoft > .5) { // ---- a toy ----
+    vec3 fur = vB * 7. + uSeed; vec3 aw = abs(vBn); aw /= aw.x + aw.y + aw.z + 1e-4;
+    vec3 nap = texture(uNoise, fur.yz).rgb * aw.x + texture(uNoise, fur.zx).rgb * aw.y + texture(uNoise, fur.xy).rgb * aw.z;
+    float w2 = fwidth(vF.x) + .03, w1 = fwidth(vF.y) + .03;
+    vec3 c = mix(uPlushA, uPlushB, smoothstep(.5 - w1, .5 + w1, vF.y + (nap.b - .5) * .12));
+    c = mix(c, uPlushC, smoothstep(.5 - w2, .5 + w2, vF.x + (nap.b - .5) * .08));
+    float gloss = 1., wrap = .7; bool stuffing = vKind == 4 || vKind == 5 || (vKind == 1 && vPart > 15) || inside;
+    if (stuffing) c = vec3(1., .97, .93); else if (vKind == 1) c = vec3(1., .98, .94), gloss = .4; else if (vKind == 2) c = vec3(1., .82, .45); else if (vKind == 6) c = uPlushC;
+    if (vKind == 0 && !inside) {
+      // Where it has been hurt it has been mended, with patches and big stitches
+      float hurt = big + uHarm.x * .5 - .86; if (hurt > 0.) { c = mix(c, candy(fract(uSeed * .37 + .15)), .6) * (.9 + .16 * step(.5, fract((vB.x + vB.y) * 14.))); }
+      float st = smoothstep(.025, .012, abs(hurt - .012)) * step(.42, fract((vB.x - vB.y + vB.z) * 22.)); c = mix(c, vec3(.42, .26, .3), st * step(.05, uHarm.x));
+      if (uBrand.w * dot(uBrand.rgb, vec3(1.)) > 0.) { vec2 q = (aw.x > .5 ? vB.zy : aw.y > .5 ? vB.xz : vB.xy) * 7.; q.x += .5 * floor(mod(q.y, 2.)); c = mix(c, mix(uBrand.rgb, vec3(1.), .25), smoothstep(.25, .2, length(fract(q) - .5)) * step(vF.x, .4) * step(vF.y, .4)); }
+      c = mix(c, candy(fract(floor(nap.r * 23.) * .37)), smoothstep(.7, .74, nap.g + uHarm.y * .16) * .8); // confetti caught in the fur
+    }
+    if (uHarm.z > 0.) c = mix(c, vec3(.62, .38, .2), smoothstep(.1, .6, uHarm.z - big * .3) * .75); // toasted
+    vec3 q1 = dFdx(vP), q2 = dFdy(vP); vec3 N = normalize(G + (nap - .5) * (vKind == 0 || stuffing ? .5 : 0.));
+    vec3 col;
+    if (vKind == 3) { col = lit(vP, G, G, V, vec3(.012, .008, .012), .12, 0., 1., .2, vec3(0.)); vec3 hl = normalize(V + vec3(0., .8, 0.) + .5 * cross(V, vec3(0., 1., 0.))); col += vec3(1.5) * smoothstep(.93, .97, dot(G, hl)) + .5 * smoothstep(.97, .99, dot(G, normalize(V - vec3(0., .5, 0.)))); }
+    else {
+      c = pow(c, vec3(1.7)) * (.84 + .32 * nap.b); col = lit(vP, G, N, V, c, gloss, 0., mix(1., vAo, .75), wrap, c * .5);
+      col += c * pow(1. - max(dot(N, V), 0.), 2.5) * .5; // the light caught in the fluff at its edge
+    }
+    if (melt > 0.) { float k = big * .5 + mid * .35 + fine * .15 - melt * 1.05 + .16; col += vec3(1., .7, .85) * smoothstep(.07, 0., k) * 1.4; }
+    o = vec4(col * uGain, 1.); return;
+  }
   // What lies here: skin, or the tougher patches, or bare meat where it was never covered or has been torn off
   float torn = vF.x * .85 + (mid - .5) * .8 + (fine - .5) * .3 + uHarm.x * (.25 + .65 * big) - .56;
   float tough = vF.y * .95 + (big - .5) * .5 + (fine - .5) * .25 - .55;
@@ -106,7 +133,7 @@ void main() {
 export function skinMaterial(bones) {
   const u = {
     ...U, uB: { value: new Float32Array(bones * 12) }, uShow: { value: 0xffff }, uLoose: { value: -1 }, uGroups: { value: 0xffff },
-    uLay: { value: new THREE.Vector3() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTint2: { value: new THREE.Vector3(1, 1, 1) }, uEye: { value: new THREE.Vector3(1, 0.5, 0.1) }, uVent: { value: new THREE.Vector3(1, 0.35, 0.06) },
+    uLay: { value: new THREE.Vector3() }, uTint: { value: new THREE.Vector3(1, 1, 1) }, uTint2: { value: new THREE.Vector3(1, 1, 1) }, uPlushA: { value: new THREE.Vector3(1, 0.9, 0.9) }, uPlushB: { value: new THREE.Vector3(1, 1, 1) }, uPlushC: { value: new THREE.Vector3(1, 0.6, 0.7) }, uEye: { value: new THREE.Vector3(1, 0.5, 0.1) }, uVent: { value: new THREE.Vector3(1, 0.35, 0.06) },
     uHarm: { value: new THREE.Vector4() }, uSeed: { value: 0 }, uScale: { value: 1 }, uGlow: { value: 1 }, uOpen: { value: 0 }, uGhost: { value: 0 }, uBrand: { value: new THREE.Vector4() },
   };
   const m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, vertexShader: VERT, fragmentShader: FRAG, uniforms: u, defines: { NL: 6, NB: bones }, side: THREE.DoubleSide });

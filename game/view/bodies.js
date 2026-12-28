@@ -1,6 +1,7 @@
 // The five creatures: their bones, flesh, teeth and iron. x is forward, y up, z the right side.
 // Parts by number: 0 body, 1 head, 2 left arm, 3 right arm, 4 and up the legs.
 import { Clay, skin } from "./sdf.js";
+import { toy, TOY_CELL } from "./soft.js";
 
 export const BODIES = ["hound", "brute", "stalker", "crawler", "wretch"];
 const SIDES = [[-1, "L"], [1, "R"]];
@@ -267,7 +268,7 @@ export function rig(name) {
   return { name, bones: clay.bones, ...rest };
 }
 /** The skins, from near to far. `rough` above 1 makes them lighter to draw. */
-export function sculpt(name, rough = 1) {
-  const { clay } = MAKERS[name]();
-  return [skin(clay, CELL[name] * rough, 1), skin(clay, CELL[name] * rough * 2.1, 0.7), skin(clay, CELL[name] * rough * 4.2, 0.4)];
+export function sculpt(name, rough = 1, soft = false) {
+  const made = MAKERS[name](), plush = soft ? toy(name, made) : null, clay = plush ?? made.clay, cell = (plush ? TOY_CELL : CELL)[name] * rough;
+  return [skin(clay, cell, 1), skin(clay, cell * 2.1, 0.7), skin(clay, cell * 4.2, 0.4)];
 }

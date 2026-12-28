@@ -8,7 +8,7 @@ export const K = { drop: 0, mist: 1, spark: 2, smoke: 3, fire: 4, flash: 5, embe
 const PVS = /* glsl */ `
 precision highp sampler3D;
 in vec4 aPos, aVel, aLook, aCol; in vec2 aMore;
-uniform float uTime, uGain; uniform sampler3D uLight; uniform vec3 uBoxAt, uBoxPer; uniform vec2 uView;
+uniform float uTime, uGain, uSoft; uniform sampler3D uLight; uniform vec3 uBoxAt, uBoxPer; uniform vec2 uView;
 out vec2 v; out vec4 vC; flat out int vK; out float vT, vS;
 void main() {
   float age = uTime - aPos.w, t = age / aVel.w; int k = int(aLook.z + .5);
@@ -16,7 +16,7 @@ void main() {
   float g = aMore.x, drag = aMore.y; vec3 p, vel;
   if (k == 8) { p = aPos.xyz; vel = aVel.xyz; }
   else { float e = drag > .001 ? (1. - exp(-drag * age)) / drag : age; p = aPos.xyz + aVel.xyz * e; p.y -= .5 * g * age * age; vel = aVel.xyz * exp(-drag * age); vel.y -= g * age; }
-  float s = mix(aLook.x, aLook.y, k == 4 || k == 3 || k == 1 ? sqrt(t) : t);
+  float s = (uSoft > .5 && (k == 0 || k == 10) ? 1.5 : 1.) * mix(aLook.x, aLook.y, k == 4 || k == 3 || k == 1 ? sqrt(t) : t);
   vec4 c = viewMatrix * vec4(p, 1.); vec2 q = position.xy; v = q; vT = t; vS = aLook.w; vK = k;
   if (k == 0 || k == 2 || k == 9 || k == 10 || k == 8) {
     vec3 d = k == 8 ? aVel.xyz : vel * (k == 0 ? .013 : k == 9 ? .03 : .022); vec4 b = viewMatrix * vec4(p + d, 1.);
@@ -32,9 +32,14 @@ void main() {
   vC.rgb *= uGain;
 }`;
 const PFS = /* glsl */ `
-in vec2 v; in vec4 vC; flat in int vK; in float vT, vS; out vec4 o; uniform sampler2D uNoise; uniform float uTime;
+in vec2 v; in vec4 vC; flat in int vK; in float vT, vS; out vec4 o; uniform sampler2D uNoise; uniform float uTime, uSoft;
 void main() {
   float r = length(v), a = 0., add = 0.; vec3 c = vC.rgb;
+  if (uSoft > .5) { // nothing wet: paper confetti, powder and puffs
+    vec3 k = (.5 + .42 * cos(6.2832 * (vS + vec3(0., .36, .66)))) * vec3(1., .9, 1.) + vec3(.12, .06, .12);
+    if (vK == 0 || vK == 10) { if (r > 1.) discard; o = vec4(k, 1.) * min(1., vC.a * 1.4); return; }
+    if (vK == 1) c = mix(k, vec3(1.), .5); else if (vK == 3) c = mix(vec3(1., .93, .97), k, .15) * .8; else if (vK == 2 || vK == 6) c = k * 2.2;
+  }
   if (vK == 0 || vK == 10) { a = smoothstep(1., .55, length(v * vec2(1., .8))); c *= .7 + 1.2 * smoothstep(.4, .0, length(v - vec2(.25, .3))); }
   else if (vK == 1) { float n = texture(uNoise, v * .23 + vS).g * .6 + texture(uNoise, v * .5 + vS * 3.).b * .5; a = smoothstep(.2, .75, n * (1.25 - r)) * smoothstep(1., .55, r) * (1. - vT); }
   else if (vK == 2 || vK == 9) { a = smoothstep(1., 0., abs(v.x)) * smoothstep(1., .6, abs(v.y)); a *= vK == 2 ? 1. - vT * vT : 1.; add = 1.; }
@@ -99,6 +104,7 @@ export class Effects {
           float m = smoothstep(.62, .2, r + (n - .5) * 1.1) + smoothstep(.68, .8, texture(uNoise, v * .9 + vS * 5.).b) * smoothstep(1., .5, length(v));
           float d = texture(uNoise, vec2(v.x * .9 + vS, vS)).b, run = min(1., vAge * .35); float len = .25 - smoothstep(.5, .85, d) * 1.2 * run; m += step(.52, d) * smoothstep(.0, .06, .3 - v.y) * smoothstep(len - .04, len + .04, v.y) * smoothstep(.5, .75, d) * step(abs(v.x), .6);
           m *= .55 + .9 * texture(uNoise, v * .5 + vS * 2.).r; float a = smoothstep(.34, .56, m) * smoothstep(90., 70., vAge); if (a < .02) discard;
+          if (uSoft > .5) { vec4 k = confetti(v * vS * .05 + v * .9 + vS, smoothstep(.2, .9, m) * .7); if (k.a < .05) discard; o = vec4(lit(vP, normalize(vN), normalize(vN), normalize(cameraPosition - vP), pow(k.rgb, vec3(1.7)), .9, 0., 1., .4, vec3(0.)) * uGain, k.a * smoothstep(90., 70., vAge)); return; }
           float e = .02; vec3 V = normalize(cameraPosition - vP), N = normalize(vN + vec3(dFdx(m) , dFdy(m), 0.) * .3);
           float fresh = exp(-vAge * .03); vec3 c = lit(vP, normalize(vN), N, V, mix(vec3(.045, .009, .006), vec3(.115, .003, .004), fresh), mix(.5, .16, fresh), 0., .9, 0., vec3(0.));
           o = vec4(c * uGain, a * .94); }` });
