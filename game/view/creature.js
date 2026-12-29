@@ -61,7 +61,7 @@ const PLUSH = {
   hound: [[[0.98, 0.72, 0.8], [1, 0.95, 0.95], [1, 0.5, 0.62]], [[0.72, 0.83, 0.98], [0.97, 0.98, 1], [1, 0.66, 0.74]], [[1, 0.88, 0.62], [1, 0.98, 0.9], [1, 0.6, 0.55]], [[0.82, 0.74, 0.97], [0.98, 0.95, 1], [1, 0.62, 0.78]], [[0.7, 0.92, 0.8], [0.97, 1, 0.95], [1, 0.65, 0.65]], [[0.98, 0.97, 0.95], [1, 1, 1], [1, 0.66, 0.74]], [[0.8, 0.62, 0.48], [1, 0.93, 0.83], [0.95, 0.55, 0.55]]],
   brute: [[[0.3, 0.62, 0.98], [1, 0.98, 0.96], [0.96, 0.2, 0.22]], [[1, 0.8, 0.22], [1, 0.98, 0.96], [0.98, 0.36, 0.16]], [[0.62, 0.42, 0.94], [1, 0.98, 0.96], [1, 0.5, 0.14]], [[0.32, 0.78, 0.5], [1, 0.98, 0.96], [0.98, 0.26, 0.42]], [[1, 0.5, 0.7], [1, 0.98, 0.96], [0.24, 0.7, 0.92]]],
   stalker: [[[1, 0.86, 0.46], [1, 0.97, 0.88], [0.74, 0.44, 0.22]], [[1, 0.9, 0.66], [1, 0.98, 0.92], [0.9, 0.52, 0.24]], [[1, 0.84, 0.86], [1, 0.97, 0.96], [0.86, 0.42, 0.56]], [[0.86, 0.94, 1], [1, 1, 1], [0.44, 0.6, 0.88]]],
-  crawler: [[[0.58, 0.86, 0.38], [1, 0.97, 0.76], [1, 0.45, 0.42]], [[0.42, 0.82, 0.78], [1, 0.95, 0.86], [1, 0.62, 0.24]], [[1, 0.72, 0.32], [1, 0.97, 0.84], [0.42, 0.6, 0.95]], [[0.8, 0.62, 0.95], [1, 0.95, 0.9], [0.98, 0.5, 0.66]]],
+  crawler: [[[1, 0.85, 0.3], [1, 0.95, 0.68], [1, 0.52, 0.14]], [[1, 0.98, 0.92], [1, 0.93, 0.8], [1, 0.58, 0.16]], [[1, 0.78, 0.5], [1, 0.93, 0.8], [0.98, 0.45, 0.2]], [[0.62, 0.84, 1], [0.94, 0.98, 1], [1, 0.6, 0.2]]],
   wretch: [[[0.78, 0.55, 0.36], [1, 0.9, 0.76], [0.94, 0.28, 0.32]], [[0.95, 0.78, 0.5], [1, 0.95, 0.84], [0.32, 0.58, 0.94]], [[0.62, 0.42, 0.32], [0.95, 0.8, 0.64], [1, 0.76, 0.26]], [[0.78, 0.8, 0.86], [0.98, 0.98, 1], [0.92, 0.42, 0.66]], [[0.98, 0.95, 0.9], [1, 0.86, 0.84], [0.5, 0.42, 0.86]]],
 };
 const EYES = { hound: [1, 0.5, 0.08], brute: [1, 0.24, 0.04], stalker: [0.55, 1, 0.4], crawler: [1, 0.12, 0.06], wretch: [1, 0.85, 0.35] };
@@ -204,18 +204,18 @@ export class Creature {
     const jit = (k, f = 13) => (quake ? noise(T * f, k * 3.1, this.id) * quake : 0);
 
     // ---- walking ----
-    const legs = r.legs, moving = speed > 0.35 && !air, cycle = r.stride * (1.5 + Math.min(speed, 12) * 0.2) * this.size;
+    const tuck = U.uSoft.value ? TUCK[this.body] : null, legs = r.legs, moving = speed > 0.35 && !air, cycle = r.stride * (1.5 + Math.min(speed, 12) * 0.2) * this.size;
     if (moving) this.phase += (speed * dt) / cycle * 0.5;
     const run = clamp((speed - 5) / 3, 0, 1), swing = 0.42 + 0.12 * run;
     let sag = 0, lean = 0, roll = 0, lowest = 0;
     for (let k = 0; k < legs.length; k++) {
       const l = legs[k], f = this.feet[k], on = (this.show >> (4 + k)) & 1;
-      const home = this.world(v1.set(l.toe.x, 0, l.toe.z).multiplyScalar(this.size));
+      const home = this.world(v1.set(tuck?.[k][0] ?? l.toe.x, 0, tuck?.[k][1] ?? l.toe.z).multiplyScalar(this.size));
       if (jump) f.at.copy(home), (f.at.y = place.floorAt(home.x, home.z));
       if (!on) { sag += 1 / legs.length, (lean += Math.sign(l.toe.x) * (legs.length > 2 ? 1 : 0) / legs.length), (roll += Math.sign(l.toe.z) / legs.length); continue; }
       const ph = (((this.phase + r.phase[k] + (r.gallop[k] - r.phase[k]) * run) % 1) + 1) % 1;
       if (air) {
-        const g = this.world(v2.set(l.toe.x + Math.sin(T * 9 + k * 2) * 0.12, 0.12 + 0.1 * Math.sin(T * 7 + k), l.toe.z * 1.1).multiplyScalar(this.size));
+        const g = this.world(v2.set((tuck?.[k][0] ?? l.toe.x) + Math.sin(T * 9 + k * 2) * 0.12, 0.12 + 0.1 * Math.sin(T * 7 + k), (tuck?.[k][1] ?? l.toe.z) * 1.1).multiplyScalar(this.size));
         f.at.lerp(g, 1 - Math.exp(-dt * 14)), (f.t = 1), (f.lift = 0.3);
       } else if (moving) {
         if (ph < swing) {
@@ -242,6 +242,7 @@ export class Creature {
         } else if (f.at.distanceToSquared(home) > (0.24 * big) ** 2 && this.feet.every((o) => o === f || o.t >= 1 || o.at.distanceToSquared(f.at) > 0.6)) f.from.copy(f.at), (f.t = 0), (f.down = false);
         else f.lift = 0;
       }
+      if (tuck) { const dx = f.at.x - home.x, dz = f.at.z - home.z, d = Math.hypot(dx, dz), most = 0.17 * this.size; if (d > most) f.at.x = home.x + (dx / d) * most, (f.at.z = home.z + (dz / d) * most); } // a duckling's feet stay under it
       lowest += f.at.y;
     }
     const nLegs = Math.max(1, this.legsLeft), ground = this.legsLeft ? lowest / nLegs - this.pos.y : 0;
@@ -278,6 +279,7 @@ export class Creature {
     const wantJaw = clamp((at ? (at.kind === "bite" || this.body === "hound" || (this.body === "crawler" && at.kind === "off") ? Math.sin(clamp(at.t * 1.7, 0, 1) * Math.PI) * 1.25 : 0.55 * w) : 0) + 0.12 + 0.05 * breathe + eat * (0.45 + 0.45 * Math.sin(T * 13)) + this.flinch * 0.7 + stun * 0.4 + op * 0.8 + twitch * 0.5, 0, 1.25);
     this.jaw += (wantJaw - this.jaw) * Math.min(1, dt * 24);
 
+    const waddle = (k) => Math.sin(this.phase * Math.PI * 2 + k) * 0.16 * Math.min(1, speed / 2) + Math.sin(T * 2.3 + k * 2) * 0.03; // ducklings
     // ---- everything that hangs from the trunk ----
     for (let i = 1; i < P.length; i++) {
       const b = r.bones[i], p = b.parent;
@@ -287,7 +289,7 @@ export class Creature {
       const q = R[i].copy(R[p]), z = (a) => q.multiply(q1.setFromAxisAngle(Z, a)), yq = (a) => q.multiply(q1.setFromAxisAngle(Y, a)), x = (a) => q.multiply(q1.setFromAxisAngle(X, a));
       switch (b.name) {
         case "spine": z(pitch * (two ? 0.35 : 0.1) + 0.012 * breathe - eat * (two ? 0.3 : 0)), yq(-yaw * 0.4 - clamp(this.spin * 0.03, -0.25, 0.25)), x(-rl * 0.3 + jit(3)); break;
-        case "chest": z(pitch * (two ? 0.3 : 0.1) - eat * (two ? 0.45 : 0.25) + jit(4)), yq(-yaw * 0.5 - this.look.y * (two ? 0.25 : 0.12)), x(-rl * 0.3); break;
+        case "chest": z(pitch * (two ? 0.3 : 0.1) - eat * (two ? 0.45 : 0.25) + jit(4)), yq(-yaw * 0.5 - this.look.y * (two ? 0.25 : 0.12)), x(-rl * 0.3 + (tuck ? waddle(0) : 0)); break;
         case "neck": z(-pitch * 0.45 + this.look.z * 0.4 - eat * 0.55 + op * 0.4 - stun * 0.5 + jit(5) * 1.6 - this.flinch * 0.3), yq(-this.look.y * 0.35); break;
         case "neck2": z(this.look.z * 0.25 - eat * 0.5 + jit(6) - (at?.kind === "bite" ? w * 0.3 : 0)), yq(-this.look.y * 0.2); break;
         case "head": z(-pitch * 0.35 + this.look.z * 0.45 - eat * 0.35 + eat * Math.sin(T * 13) * 0.12 + op * 0.45 - stun * 0.4 + jit(7) * 1.8 + breathe * 0.015), yq(-this.look.y * (r.idx.neck2 ? 0.4 : 0.5) + eat * Math.sin(T * 8.3) * 0.3), x(jit(8) * 1.5 + this.flinch * 0.35 * this.tilt.x * 3 + Math.sin(T * 0.8 + this.id) * 0.05); break;
@@ -295,6 +297,7 @@ export class Creature {
         case "jawL": case "jawR": { const s = b.name === "jawL" ? -1 : 1; z(0.42 * (1 - this.jaw)), yq(s * 0.12 * (1 - this.jaw) - s * 0.14 * this.jaw); break; }
         case "pinL": case "pinR": { const s = b.name === "pinL" ? -1 : 1, open = at && at.kind !== "off" ? curve(at.t, [[0, 0], [0.32, 0.75], [0.5, -0.35], [0.7, -0.3], [1, 0]], out)[0] : 0.08 * Math.sin(T * 1.9 + s); yq(-s * (open + 0.12)); break; }
         case "tail1": case "tail2": case "tail3": yq(Math.sin(T * (2.2 + speed * 0.6) - (b.name === "tail1" ? 0 : b.name === "tail2" ? 0.8 : 1.6)) * (0.16 + 0.02 * speed) + clamp(this.spin * 0.06, -0.4, 0.4)), z(0.12 * Math.sin(T * 1.3) - 0.1 * run + jit(9)); break;
+        case "rear": if (tuck) x(waddle(2)); break;
         case "sac": z(Math.sin(T * 2.1) * 0.04 - af * 0.4); break;
       }
       S[i] = b.name === "chest" ? 1 + 0.022 * breathe * (1 + this.hurt) : b.name === "sac" ? 1 + 0.07 * Math.sin(T * 2.4) + (at?.kind === "off" ? 0.25 * w : 0) : 1;
@@ -393,7 +396,7 @@ export class Creature {
 
   // ---- dead ----
   lie(dt, place) {
-    const d = this.dead, r = this.r, P = this.P, R = this.R;
+    const d = this.dead, r = this.r, P = this.P, R = this.R, sit = U.uSoft.value && TUCK[this.body]; // ducklings do not fall over, they sit down
     d.t += dt;
     if (d.still > 0.6 && !d.moved) return this.wear();
     d.moved = false;
@@ -404,11 +407,11 @@ export class Creature {
     const floor = place.floorAt(this.pos.x, this.pos.z);
     this.vy = (this.vy ?? 0) - 20 * dt, (this.pos.y += this.vy * dt);
     if (this.pos.y < floor) this.pos.y = floor, (this.vy = 0);
-    const f = smooth(clamp(d.t / 0.62, 0, 1)), thick = { hound: 0.2, brute: 0.52, stalker: 0.15, crawler: 0.33, wretch: 0.16 }[this.body];
+    const f = smooth(clamp(d.t / 0.62, 0, 1)), thick = { hound: 0.2, brute: 0.52, stalker: 0.15, crawler: 0.33, wretch: 0.16 }[this.body] * (sit ? 0.85 : 1);
     const bounce = Math.exp(-d.t * 5) * Math.sin(clamp(d.t - 0.5, 0, 9) * 16) * 0.05;
     // The knees give, then the whole of it goes over
     P[0].copy(r.at[0]), (P[0].y += (thick - P[0].y) * f + bounce);
-    const over = this.body === "crawler" ? Math.PI * 0.94 : this.body === "brute" ? 0.35 : d.lie, face = this.body === "brute" ? -1.42 : r.legs.length === 2 ? -0.75 : -0.12;
+    const over = sit ? 0.12 : this.body === "crawler" ? Math.PI * 0.94 : this.body === "brute" ? 0.35 : d.lie, face = this.body === "brute" ? -1.42 : r.legs.length === 2 ? -0.75 : -0.12;
     R[0].setFromAxisAngle(Y, d.spinTo * f).multiply(q1.setFromAxisAngle(X, d.side * over * f)).multiply(q2.setFromAxisAngle(Z, face * f));
     for (let i = 1; i < P.length; i++) {
       const b = r.bones[i], p = b.parent;
@@ -423,6 +426,9 @@ export class Creature {
     [...r.legs, ...r.arms].forEach((l, k) => {
       const part = k < r.legs.length ? 4 + k : l.part;
       if (!((this.show >> part) & 1)) return this.hang(l);
+      if (sit && l.toe) { // its feet stick out in front of it
+        q1.setFromAxisAngle(Y, d.spinTo * f), this.hang(l), P[l.b[2]].set(sit[k][0] + 0.12 * f - r.at[0].x, l.C.y, sit[k][1] * (1 + 0.35 * f)).applyQuaternion(q1).add(v1.set(P[0].x, 0, P[0].z)), R[l.b[2]].copy(q1); return;
+      }
       const up = l.from, a = P[l.b[0]].subVectors(l.A, r.at[up]).applyQuaternion(R[up]).add(P[up]), z = this.limp[k], end = l.toe ?? l.H, max = (l.l1 + l.l2) * 0.93;
       if (!z.set) z.p.copy(k < r.legs.length ? this.own(v1.copy(this.feet[k].at)) : P[l.b[2]]), z.o.copy(z.p), (z.set = true), (z.o.x += (hash(this.id, k, 9) - 0.5) * 0.06), (z.o.z += (hash(this.id, k, 10) - 0.5) * 0.08);
       const vx = (z.p.x - z.o.x) * 0.94, vy = (z.p.y - z.o.y) * 0.96, vz = (z.p.z - z.o.z) * 0.94;
@@ -477,5 +483,6 @@ export class Creature {
   near(lod) { if (lod !== this.lod) this.lod = lod, (this.mesh.geometry = this.geos[lod]); }
   free() { const k = this.mat; solidDrop(k), k.shade.dispose(), k.dispose(); }
 }
-import { solid } from "./glsl.js";
+import { solid, U } from "./glsl.js";
+import { TUCK } from "./soft.js";
 function solidDrop(m) { const i = solid.indexOf(m); if (i > 0) solid.splice(i, 1); }

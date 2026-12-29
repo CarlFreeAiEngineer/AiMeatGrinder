@@ -166,6 +166,7 @@ export class Cast {
     } else if (how === "fire") c.burnt = 1, this.fx.smoke(mid, 8, 1.2, [0.15, 0.13, 0.12], 0.6);
     else if (how === "acid") c.melting = true;
     else { this.fx.bleed(mid, d.setY(0.4), 2.6 * big); for (let k = 0; k < 5 * big; k++) this.fx.gib(mid, v1.set(d.x * 2 + r2(2), 1 + rnd() * 3, d.z * 2 + r2(2)), 0.05 + rnd() * 0.07); }
+    if (U.uSoft.value) this.fx.flutter(mid, 16 * big, 0.45 * big);
     this.fx.sounds?.cry(c, 1.4), this.fx.sounds?.at("splat", mid), this.warm(e.x, e.y, 2.5);
     this.on.die?.(e, c, by);
   }
@@ -319,7 +320,11 @@ export class Cast {
       if (c.melting) c.melt = Math.min(0.62, (c.melt ?? 0) + dt * 0.16), rnd() < dt * 8 && this.fx.smoke(c.pos, 1, 0.9, [0.3, 0.8, 0.15], 0.35);
       const pooled = d.t; c.step(dt, null, this.place);
       if (c.flat) c.mesh.matrix.elements[5] = Math.max(0.22, 1 - d.t * 9) * c.size;
-      if (pooled < 7 && d.t > 0.5 && c.how !== "fire" && c.how !== "acid" && rnd() < dt * 5) this.fx.splat(c.pos.x + r2(0.35), c.pos.z + r2(0.35), 0.35 + d.t * 0.13, 0.2, 0);
+      if (U.uSoft.value) { // not dead: asleep, with a few late butterflies
+        if (d.t < 6 && rnd() < dt * 1.6) this.fx.flutter(v1.copy(c.pos).setY(c.pos.y + 0.4), 1, 0.5);
+        if (d.t > 1.2 && !c.flat && c.item && (c.snore = (c.snore ?? 0) - dt) < 0 && c.pos.distanceToSquared(eye) < 500) { c.snore = 0.85; const p = c.joint("head", v1); this.fx.put(K.zed, p.x, p.y + 0.35, p.z, 0.12, 0.42, 0.05, 2.6, 0.07, 0.19, [1, 0.97, 1]); }
+      }
+      if (pooled < (U.uSoft.value ? 7 : 16) && d.t > 0.5 && c.how !== "fire" && c.how !== "acid" && rnd() < dt * 5) this.fx.splat(c.pos.x + r2(0.35), c.pos.z + r2(0.35), 0.35 + Math.min(1.5, d.t * 0.13), 0.2, 0);
       if (c.drag && c.drag.distanceToSquared(c.pos) > 0.05 && rnd() < dt * 14) this.fx.splat(c.pos.x, c.pos.z, 0.55, 0.3, 2, Math.atan2(c.drag.z - c.pos.z, c.drag.x - c.pos.x), 1.4);
       c.mesh.visible = this.place.sees(c.pos.x, c.pos.z);
       c.near(c.pos.distanceTo(eye) < this.lodAt[0] * 0.7 ? 0 : c.pos.distanceTo(eye) < this.lodAt[1] ? 1 : 2);

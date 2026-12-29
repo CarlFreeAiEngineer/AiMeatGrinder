@@ -19,11 +19,11 @@ const HOW = {
 };
 const ALONE = { crusher: "was crushed", saw: "met the saw", acid: "melted in acid", fire: "burned", grinder: "went down the Grinder", door: "was caught in a door", trapdoor: "fell through the floor", spikes: "stepped on spikes", fall: "fell to pieces", starved: "starved" };
 const HOW_SOFT = {
-  claws: "tickled", bite: "nibbled", pounce: "leapt on", fist: "booped", blade: "ballooned", pincer: "pinched the cheeks of", spit: "blew a raspberry at", cleaver: "pillow-fought", nailgun: "blew bubbles at", scatter: "surprised", lance: "noodled", mortar: "served pie to",
+  claws: "tickled", bite: "nibbled", pounce: "leapt on", fist: "booped", blade: "ballooned", pincer: "flapped at", spit: "quacked at", cleaver: "pillow-fought", nailgun: "blew bubbles at", scatter: "surprised", lance: "noodled", mortar: "served pie to",
   crusher: "tucked in", saw: "introduced a daisy to", acid: "gave custard to", fire: "showered with petals", grinder: "sent for a very long nap", door: "closed the door gently on", trapdoor: "sent down the slide", spikes: "gave flowers to", fall: "helped down", starved: "missed snack time with",
 };
 const ALONE_SOFT = { crusher: "was tucked in by a sunflower", saw: "met a daisy", acid: "went for a swim in the custard", fire: "was showered with petals", grinder: "went for a very long nap", door: "was hugged by a door", trapdoor: "went down the slide", spikes: "stopped to smell the flowers", fall: "needed a sit-down", starved: "missed snack time" };
-const SOFT_NAME = { hound: "bunny", brute: "clown", stalker: "giraffe", crawler: "caterpillar", wretch: "teddy bear", cleaver: "pillow", nailgun: "bubble wand", scatter: "party popper", lance: "pool noodle", mortar: "pie launcher", teeth: "nibbles", fists: "big gloves", blades: "balloons", pincers: "mittens", claws: "tickles", "Most kills": "Most hugs", kill: "hug", kills: "hugs" };
+const SOFT_NAME = { hound: "bunny", brute: "clown", stalker: "giraffe", crawler: "duckling trio", wretch: "teddy bear", cleaver: "pillow", nailgun: "bubble wand", scatter: "party popper", lance: "pool noodle", mortar: "pie launcher", teeth: "nibbles", fists: "big gloves", blades: "balloons", pincers: "little wings", claws: "tickles", "Most kills": "Most hugs", kill: "hug", kills: "hugs" };
 /** The word for something in the look now shown. */
 const say = (w) => (U.uSoft.value ? SOFT_NAME[w] ?? w : w);
 // The butcher's chart: each body's cuts, drawn facing right

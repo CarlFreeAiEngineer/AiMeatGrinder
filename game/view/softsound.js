@@ -17,6 +17,8 @@ const pop = (rate, f) => { const v = voice(rate); return (t) => (t < 0 || t > 0.
 const bell = (f) => (t) => (t < 0 ? 0 : (Math.sin(TAU * f * t) + 0.35 * Math.sin(TAU * f * 3.01 * t) * fall(t, 6) + 0.14 * Math.sin(TAU * f * 5.4 * t) * fall(t, 14)) * fall(t, 3.6) * swell(t, 0.002));
 /** A lip-blown raspberry. */
 const raspberry = (rate, f, len) => { const v = voice(rate); let y = 0; return (t) => { if (t < 0 || t > len) return 0; const u = t / len, flap = 0.5 + 0.5 * Math.sin(TAU * (26 - 8 * u) * t); y += (white() - y) * 0.25; return (v(f * (1 - 0.35 * u) * (1 + 0.1 * flap), 0.9) * (0.35 + 0.65 * flap) + y * flap * 0.8) * swell(t, 0.01) * Math.min(1, (1 - u) * 5); }; };
+/** A quack: a buzzing reed through a small open beak. */
+const quack = (rate, f, len) => { let p = 0, a = 0, b = 0; const w = 2 * Math.sin((Math.PI * 1350) / rate); return (t) => { if (t < 0 || t > len) return 0; const u = t / len; p += (f * (1.12 - 0.35 * u)) / rate; const x = ((p % 1) * 2 - 1) * (0.75 + 0.25 * Math.sin(TAU * 52 * t)); a += w * b, b += w * (x - a - 0.28 * b); return Math.tanh((b * 0.8 + a * 0.35 + x * 0.12) * 1.1) * swell(t, 0.008) * Math.min(1, (1 - u) * 5) * 0.8; }; };
 const slide = (rate, f0, f1, len) => { const v = voice(rate); return (t) => { if (t < 0 || t > len) return 0; const u = t / len; return (v(f0 * (f1 / f0) ** u * (1 + 0.018 * Math.sin(TAU * 6.5 * t))) + white() * 0.05) * swell(t, 0.03) * Math.min(1, (1 - u) * 8); }; };
 
 /** @param {(name: string, count: number, seconds: number, build: () => (t: number) => number, gain: number) => void} many */
@@ -31,7 +33,7 @@ export function softBank(many, rate) {
   many("lance", 3, 0.6, () => { const s = slide(rate, some(260, 330), some(900, 1200), 0.3), b = boink(rate, some(330, 460), { speed: 22 }); return (t) => s(t) * 0.8 + b(t - 0.3); }, 0.6); // bwoop
   many("mortar", 3, 0.4, () => { const v = voice(rate), s = squeak(rate, some(900, 1200), 0.12); return (t) => v(90 + 420 * fall(t, 26)) * fall(t, 13) * swell(t, 0.002) * 1.3 + s(t - 0.1) * 0.4; }, 0.7); // thoomp
   many("blast", 3, 1.5, () => { const w = [0, 4, 7, 12, 16].map((n, k) => [0.1 + k * 0.07, bell(784 * 2 ** (n / 12))]), b = boink(rate, 90, { wob: 0.5, speed: 9, die: 4 }); let y = 0; return (t) => { y += (white() - y) * 0.09; return y * 3 * fall(t, 9) + b(t) * 0.9 + w.reduce((v, [at, f]) => v + f(t - at) * 0.35, 0); }; }, 0.8); // pie, and a flourish
-  many("spit", 4, 0.4, () => raspberry(rate, some(150, 240), 0.34), 0.5);
+  many("spit", 4, 0.4, () => { const q = quack(rate, some(330, 400), 0.26); return (t) => q(t); }, 0.6); // QUACK
   many("crush", 3, 1.2, () => { const b = boink(rate, some(72, 95), { wob: 0.6, speed: 8.5, die: 3.2 }), s = squeak(rate, some(330, 420), 0.3, { bend: -0.3 }); let y = 0; return (t) => { y += (white() - y) * 0.06; return b(t) * 1.2 + y * 3 * fall(t, 14) + s(t - 0.06) * 0.5; }; }, 0.85); // BOINNNG
   many("door", 3, 0.6, () => { const up = rnd() < 0.5, a = some(300, 380), b = some(620, 800); return slide(rate, up ? a : b, up ? b : a, 0.42); }, 0.3);
   many("fire", 3, 1.3, () => { const l = Array.from({ length: 16 }, (_, k) => [k * 0.07 + rnd() * 0.04, pop(rate, 350 + k * 45 + rnd() * 200), 0.5 + rnd() * 0.5]), s = slide(rate, 300, 1500, 0.9); return (t) => l.reduce((v, [at, p, g]) => v + p(t - at) * g, 0) + s(t) * 0.16; }, 0.5); // a fountain of petals
@@ -41,7 +43,7 @@ export function softBank(many, rate) {
   many("cry_hound", 4, 0.45, () => { const a = squeak(rate, some(1200, 1500), 0.13), b = squeak(rate, some(1300, 1700), 0.19); return (t) => a(t) + b(t - 0.17); }, 0.6);
   many("cry_brute", 4, 0.75, () => { const f = some(170, 215), a = voice(rate), b = voice(rate), honk = (t, len, k) => (t < 0 || t > len ? 0 : (a(f * k, 1) + b(f * k * 1.503, 0.9) * 0.6) * swell(t, 0.012) * Math.min(1, (len - t) * 22)); return (t) => (t < 0.3 ? honk(t, 0.2, 1) : honk(t - 0.3, 0.34, 0.8 - 0.1 * (t - 0.3))); }, 0.75); // honk honk
   many("cry_stalker", 4, 0.95, () => { const m = some(900, 1150), a = slide(rate, m * 0.45, m, 0.4), b = slide(rate, m, m * 0.36, 0.5); return (t) => a(t) + b(t - 0.4); }, 0.55); // wheee-ooo
-  many("cry_crawler", 4, 0.6, () => { const l = Array.from({ length: 5 }, (_, k) => [k * 0.095, squeak(rate, some(880, 1000) * (1 + 0.12 * k), 0.07)]); return (t) => l.reduce((v, [at, s]) => v + s(t - at), 0); }, 0.5); // a giggle
+  many("cry_crawler", 4, 0.75, () => { const l = [0, 0.2, 0.38].map((at, k) => [at, quack(rate, some(480, 620) * (1 + 0.1 * k), 0.15)]); return (t) => l.reduce((v, [at, q]) => v + q(t - at), 0); }, 0.5); // three ducklings, one after another
   many("cry_wretch", 4, 0.9, () => { const v = voice(rate), f = some(240, 300); let a = 0, b = 0; const w = 2 * Math.sin((Math.PI * 720) / rate); return (t) => { const u = Math.min(1, t / 0.8), x = v(f * (1 + 0.45 * Math.sin(u * 3.14) - 0.25 * u) * (1 + 0.02 * Math.sin(TAU * 9 * t)), 1.2) * swell(t, 0.05) * Math.min(1, (1 - u) * 5); a += w * b; b += w * (x - a - b / 3); return b * 0.8 + x * 0.35; }; }, 0.65); // the "maaa" of a tipped-over bear
 }
 

@@ -32,8 +32,10 @@ export class Place {
     this.chunks = city.chunks.map((c) => {
       const m = new THREE.Mesh(geometry(c), this.mat);
       m.matrixAutoUpdate = false, (m.cx = c.cx), (m.cy = c.cy), this.root.add(m);
+      for (const k of ["hard", "soft"]) if (c[k]) (m[k] = new THREE.Mesh(geometry(c[k]), this.mat)), (m[k].matrixAutoUpdate = false), m.add(m[k]);
       return m;
     });
+    this.dress(gentle);
     // Where a hidden trap has opened: the height of the floor that is gone
     this.holes = new THREE.DataTexture(new Float32Array(map.w * map.h).fill(-99), map.w, map.h, THREE.RedFormat, THREE.FloatType), (this.holes.needsUpdate = true), (U.uHole.value = this.holes), this.open = new Map();
     this.wall = Uint8Array.from(map.tiles, (t) => (t === "#" ? 1 : 0));
@@ -64,6 +66,8 @@ export class Place {
     this.spikes = new Map();
     for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] === "^") this.addSpikes(i);
   }
+  /** Show the bones and hooks, or the flowers and toys that stand in for them. */
+  dress(gentle) { for (const c of this.chunks) { if (c.hard) c.hard.visible = !gentle; if (c.soft) c.soft.visible = gentle; } }
   tops() {
     const { w, h } = this.map, pos = [], idx = [];
     // Joined into long strips, so there are few of them

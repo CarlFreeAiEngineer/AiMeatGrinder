@@ -10,7 +10,7 @@
 // Which way to show the fight: what the address says, or what this person chose last, or gentle
 globalThis.LOOK = (() => { let l = new URLSearchParams(location.search).get("look"); try { l ??= localStorage.getItem("look"); } catch { /* not kept here */ } return l === "harsh" ? "harsh" : "gentle"; })();
 document.documentElement.classList.add(LOOK);
-if (LOOK === "harsh") document.head.append(Object.assign(document.createElement("link"), { rel: "preload", as: "image", href: "./view/first.webp", fetchPriority: "high" }));
+document.head.append(Object.assign(document.createElement("link"), { rel: "preload", as: "image", href: LOOK === "harsh" ? "./view/first.webp" : "./view/first-soft.webp", fetchPriority: "high" }));
 </script>
 <link rel="modulepreload" href="./view/lib/three.js">
 <link rel="modulepreload" href="./view/main.js">
@@ -136,7 +136,7 @@ dialog > div { width: min(560px, 100%); max-height: 100%; overflow: auto; overfl
 .gentle #feed li.mine, .gentle #names b { color: #ffd1e2; } .gentle .cut { stroke: #6a3f80; } .gentle .line { stroke: #fff; } .gentle .cut.gone, .gentle .line.gone { stroke: #ff6f9f; }
 .gentle #chart { filter: drop-shadow(0 0 1px #6a3f80) drop-shadow(0 0 1px #6a3f80); }
 .gentle dialog::backdrop { background: rgb(106 63 128 / .5); } .gentle dialog > div { background: #5b3570; border-radius: 22px; box-shadow: 0 20px 60px #6a3f8099; } .gentle #words { background: #432553; border-radius: 12px; }
-.gentle #load { background: #f7dcea; } .gentle #load .first { background: radial-gradient(circle at 20% 25%, #cfe9ff, transparent 45%), radial-gradient(circle at 82% 30%, #fff0c2, transparent 45%), radial-gradient(circle at 30% 85%, #d9f5d8, transparent 45%), radial-gradient(circle at 80% 85%, #e5d7ff, transparent 45%), #ffd9e8; }
+.gentle #load { background: #f7dcea; } .gentle #load .first { background: radial-gradient(ellipse at 50% 50%, rgb(255 236 245 / .86), rgb(255 226 240 / .3) 70%), url(./view/first-soft.webp) center / cover; }
 .gentle #load h2, .gentle #load p { color: #6a3f80; text-shadow: none; } .gentle #load .bar { background: #6a3f8033; height: 8px; }
 .gentle #load svg > path { fill: #ffb3cf; } .gentle #load svg g path { fill: #fff; } .gentle #load svg circle { fill: #ffd34d; }
 @media (max-width: 760px) {

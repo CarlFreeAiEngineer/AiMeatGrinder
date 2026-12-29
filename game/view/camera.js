@@ -85,8 +85,8 @@ export class Watch {
 
   /** Somebody died: the Director stays to see it. */
   died(c, by) {
-    if (this.mode === "direct" && this.subject && (c === this.subject || by === this.subject || c.id === this.subject.foe)) { this.hold = 2.1, (this.dying = c), (this.after = by); if (this.shot) this.shot.until = this.time + 2.4; this.on.slow?.(0.8); }
-    else if (this.mode === "follow" && by?.id === this.who) this.swing = { t: 0, side: Math.random() < 0.5 ? 1 : -1 }, this.on.slow?.(0.7);
+    if (this.mode === "direct" && this.subject && (c === this.subject || by === this.subject || c.id === this.subject.foe)) { this.hold = 2.1, (this.dying = c), (this.after = by); if (this.shot) this.shot.until = this.time + 2.4; this.on.slow?.(0.8, c); }
+    else if (this.mode === "follow" && by?.id === this.who) this.swing = { t: 0, side: Math.random() < 0.5 ? 1 : -1 }, this.on.slow?.(0.7, c);
     if (c.id === this.who && this.mode !== "direct") (this.dying = c), (this.hold = 2.6), (this.after = by);
   }
 

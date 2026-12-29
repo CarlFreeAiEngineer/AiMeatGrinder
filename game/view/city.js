@@ -1,6 +1,7 @@
 // Builds the place from the map: walls, floors, ceilings, lamps and all the dressing. No three.js here;
 // this runs in a worker. In the display x goes right, y is UP and z goes down the map.
 import { dice, hash, L, Mesh, noise } from "./mesh.js";
+import { softDress } from "./soft.js";
 
 export const TILE = 2;
 export const CHUNK = 8; // tiles along a side of one drawn piece
@@ -100,6 +101,14 @@ export function buildCity(map, { rich = 2 } = {}) {
   const S = survey(map), { w, h, tiles, floor, wall, theme, deep, ceil, grinder } = S;
   const CW = Math.ceil(w / CHUNK), CH = Math.ceil(h / CHUNK);
   const chunks = Array.from({ length: CW * CH }, () => new Mesh(2048));
+  // What differs between the harsh view and the gentle one stands beside each chunk in two shapes, and one of them is shown
+  const twins = new Map(chunks.map((m) => [m, { hard: new Mesh(256), soft: new Mesh(256) }]));
+  let odd = 0;
+  /** Draw one decoration both ways. The gentle one gets places in the world, and a dice of its own so that the harsh view stays as it was. */
+  function dress(M, hard, soft) {
+    const { hard: h, soft: s } = twins.get(M), m = M.m;
+    h.m = m, hard(h), s.at(0, 0, 0), soft(s, dice(++odd * 41 + 11), (x, y, z) => [m[0] * x + m[3] * y + m[6] * z + m[9], m[1] * x + m[4] * y + m[7] * z + m[10], m[2] * x + m[5] * y + m[8] * z + m[11]]);
+  }
   const acid = new Mesh(256);
   const lamps = [], emitters = [], fans = [], hung = [];
   const open = (x, y) => x >= 0 && y >= 0 && x < w && y < h && !wall[y * w + x];
@@ -242,7 +251,7 @@ export function buildCity(map, { rich = 2 } = {}) {
         const n = 1 + (r() * 3 | 0);
         for (let k = 0; k < n; k++) {
           const px = x + r() * 1.6 - 0.8, pz = z + r() * 1.6 - 0.8, len = 0.5 + r() * Math.min(2.4, tall - 4), fat = 0.05 + r() * 0.13;
-          M.tube([[px, yc + 0.1, pz], [px + 0.04, yc - len * 0.35, pz], [px - 0.03, yc - len * 0.75, pz + 0.05], [px, yc - len, pz]], (t) => fat * (1.8 - 1.7 * t + 0.9 * Math.max(0, t - 0.7) * 3.3 * (1 - t) * 3) + 0.01, r() < 0.5 ? L.flesh : L.membrane, { sides: 7 });
+          dress(M, (H) => H.tube([[px, yc + 0.1, pz], [px + 0.04, yc - len * 0.35, pz], [px - 0.03, yc - len * 0.75, pz + 0.05], [px, yc - len, pz]], (t) => fat * (1.8 - 1.7 * t + 0.9 * Math.max(0, t - 0.7) * 3.3 * (1 - t) * 3) + 0.01, r() < 0.5 ? L.flesh : L.membrane, { sides: 7 }), (S, d) => softDress.bobble(S, px, yc, pz, len, d));
         }
       }
     } else {
@@ -263,11 +272,13 @@ export function buildCity(map, { rich = 2 } = {}) {
     const chance = { iron: 0.07, flesh: 0.06, furnace: 0.06, acid: 0.05, bone: 0.05, cold: 0.13, drain: 0.1 }[name];
     if (hash(tx, ty, 77) < chance && tall > 5) {
       const px = x + r() - 0.5, pz = z + r() - 0.5, bottom = floor[i] + 2.7 + r() * 1.2;
-      chain(M, px, pz, yc, bottom);
       const what = r();
-      if (what < 0.4) meatOnHook(M, px, bottom, pz, r);
-      else if (what < 0.62) cage(M, px, bottom - 0.1, pz, r);
-      else hook(M, px, bottom, pz);
+      dress(M, (H) => {
+        chain(H, px, pz, yc, bottom);
+        if (what < 0.4) meatOnHook(H, px, bottom, pz, r);
+        else if (what < 0.62) cage(H, px, bottom - 0.1, pz, r);
+        else hook(H, px, bottom, pz);
+      }, (S, d) => { softDress.string(S, px, pz, yc, bottom), softDress[what < 0.4 ? "cloud" : what < 0.62 ? "basket" : "charm"](S, px, bottom, pz, d); });
       hung.push([px, bottom, pz]);
     }
     if (hash(tx, ty, 31) < 0.16 && rich > 1) {
@@ -417,12 +428,12 @@ export function buildCity(map, { rich = 2 } = {}) {
       lamps.push({ x: m[9] + m[0] + m[6] * 0.7, y: m[10] + yy, z: m[11] + m[2] + m[8] * 0.7, c: T.lamps[0], p: 2.2, small: true });
     } else if (f < 0.64) {
       // Hooks on a rail
-      M.tube([[0, 2.35, 0.22], [2, 2.35, 0.22]], 0.035, L.iron, { sides: 6 });
+      dress(M, (H) => { H.tube([[0, 2.35, 0.22], [2, 2.35, 0.22]], 0.035, L.iron, { sides: 6 });
       for (let k = 0; k < 4; k++) if (r() < 0.75) {
         const x = 0.3 + k * 0.45;
-        M.horn([x, 2.35, 0.24], [0, -1, 0.1], [0, 0.55, 0.75], 0.34, 0.025, L.iron, { sides: 5, steps: 7 });
-        if (r() < 0.45) M.tube([[x, 2.12, 0.33], [x + 0.03, 1.9, 0.3], [x, 1.5 - r() * 0.4, 0.27]], (t) => 0.03 + 0.09 * Math.sin(t * 2.7), L.flesh, { sides: 7 });
-      }
+        H.horn([x, 2.35, 0.24], [0, -1, 0.1], [0, 0.55, 0.75], 0.34, 0.025, L.iron, { sides: 5, steps: 7 });
+        if (r() < 0.45) H.tube([[x, 2.12, 0.33], [x + 0.03, 1.9, 0.3], [x, 1.5 - r() * 0.4, 0.27]], (t) => 0.03 + 0.09 * Math.sin(t * 2.7), L.flesh, { sides: 7 });
+      } }, (S, d, at) => softDress.bunting(S, at, d));
     } else if (f < 0.8) {
       // A buckled extra plate
       const pw = 0.9 + r() * 0.7, ph = 0.8 + r(), px = 1 + (r() - 0.5) * 0.3, py = 1 + r() * 0.7;
@@ -463,7 +474,7 @@ export function buildCity(map, { rich = 2 } = {}) {
         const t = k / 9;
         pts.push([Math.sin(t * 5 + along) * 0.05, t * (H + 0.1) - 0.1, 0.2 + 0.16 * Math.sin(t * 3.14) + lean * t ** 4]);
       }
-      M.tube(pts, (t) => 0.17 - 0.07 * t + 0.05 * Math.max(0, 1 - t * 9), L.bone, { sides: 9, aoAt: (t) => 0.6 + 0.4 * Math.min(1, t * 6) });
+      dress(M, (Q) => Q.tube(pts, (t) => 0.17 - 0.07 * t + 0.05 * Math.max(0, 1 - t * 9), L.bone, { sides: 9, aoAt: (t) => 0.6 + 0.4 * Math.min(1, t * 6) }), (S, d, at) => softDress.rock(S, pts.map((p) => at(...p)), 0.14, d));
     }
     if (rich > 0) for (let k = 0; k < 2; k++) if (r() < 0.5) {
       // Cords and vessels grown along the wall
@@ -472,7 +483,7 @@ export function buildCity(map, { rich = 2 } = {}) {
         const t = q / 8;
         pts.push([x0 + (x1 - x0) * t + Math.sin(t * 9 + k) * 0.12, y0 + (y1 - y0) * t, (q === 0 || q === 8 ? 0.05 : 0.36) + 0.08 * Math.sin(t * 7)]);
       }
-      M.tube(pts, fat, r() < 0.4 ? L.membrane : L.muscle, { sides: 6 });
+      dress(M, (H) => H.tube(pts, fat, r() < 0.4 ? L.membrane : L.muscle, { sides: 6 }), (S, d, at) => softDress.vine(S, pts.map((p) => at(...p)), at(0, 0, 1).map((v, i) => v - at(0, 0, 0)[i]), d));
     }
     if (rich > 0 && r() < 0.13) {
       // A boil that glows from inside
@@ -493,17 +504,17 @@ export function buildCity(map, { rich = 2 } = {}) {
     M.profile(pts, 0, TILE, { cols: 2, ...o });
     if (((along % 2) + 2) % 2 === 0) {
       // A pillar of backbones
-      for (let y = 0.15; y < H; y += 0.3) {
-        M.lathe([[0.15, -0.13, L.bone, 0, 0.5], [0.2, -0.08, L.bone], [0.15, 0, L.bone, 0, 0.8], [0.2, 0.09, L.bone], [0.13, 0.14, L.bone, 0, 0.5]], { sides: 9, cx: 0, cy: y, cz: 0.16 });
-        M.horn([0, y, 0.3], [0, 0.35, 1], [0, 0.3, 0], 0.22, 0.05, L.bone, { sides: 5, steps: 3 });
-        if (y < 3) for (const s of [-1, 1]) M.horn([s * 0.12, y, 0.2], [s, 0.1, 0.4], [0, 0.4, 0.1], 0.3, 0.045, L.bone, { sides: 5, steps: 4 });
-      }
+      dress(M, (Q) => { for (let y = 0.15; y < H; y += 0.3) {
+        Q.lathe([[0.15, -0.13, L.bone, 0, 0.5], [0.2, -0.08, L.bone], [0.15, 0, L.bone, 0, 0.8], [0.2, 0.09, L.bone], [0.13, 0.14, L.bone, 0, 0.5]], { sides: 9, cx: 0, cy: y, cz: 0.16 });
+        Q.horn([0, y, 0.3], [0, 0.35, 1], [0, 0.3, 0], 0.22, 0.05, L.bone, { sides: 5, steps: 3 });
+        if (y < 3) for (const s of [-1, 1]) Q.horn([s * 0.12, y, 0.2], [s, 0.1, 0.4], [0, 0.4, 0.1], 0.3, 0.045, L.bone, { sides: 5, steps: 4 });
+      } }, (S, d, at) => { const n = Math.round(H / 0.42); softDress.rock(S, Array.from({ length: n + 1 }, (_, k) => at(0, (k / n) * H, 0.16)), 0.15, d), softDress.climber(S, at, H, d); });
     } else if (rich > 0 && r() < 0.6) {
       // Great ribs set in the wall
-      for (let k = 0; k < 3; k++) {
+      dress(M, (Q) => { for (let k = 0; k < 3; k++) {
         const x = 0.3 + k * 0.6;
-        M.tube(Array.from({ length: 8 }, (_, q) => [x + Math.sin(q) * 0.02, 0.4 + q * 0.36, 0.1 + 0.3 * Math.sin((q / 7) * 3.14)]), (t) => 0.075 - 0.03 * t, L.bone, { sides: 7 });
-      }
+        Q.tube(Array.from({ length: 8 }, (_, q) => [x + Math.sin(q) * 0.02, 0.4 + q * 0.36, 0.1 + 0.3 * Math.sin((q / 7) * 3.14)]), (t) => 0.075 - 0.03 * t, L.bone, { sides: 7 });
+      } }, (S, d, at) => softDress.tulips(S, at, d));
     }
   }
 
@@ -539,14 +550,16 @@ export function buildCity(map, { rich = 2 } = {}) {
     const bones = name === "bone" ? 0.75 : name === "flesh" || name === "drain" ? 0.3 : 0.13;
     if (p < bones) {
       const n = (4 + r() * 9) * (rich > 1 ? 1 : 0.5);
-      for (let k = 0; k < n; k++) {
+      const wide = side[0] ? 0.6 : 1.2, far = side[1] ? 0.6 : 1.2;
+      dress(M, (H) => { for (let k = 0; k < n; k++) {
         const q = r();
-        bone(M, px + (r() - 0.5) * 1.1 * (side[0] ? 0.5 : 1), y + 0.04 + r() * 0.16 * (1 - q), pz + (r() - 0.5) * 1.1 * (side[1] ? 0.5 : 1), r, 0.2 + r() * 0.35);
+        bone(H, px + (r() - 0.5) * 1.1 * (side[0] ? 0.5 : 1), y + 0.04 + r() * 0.16 * (1 - q), pz + (r() - 0.5) * 1.1 * (side[1] ? 0.5 : 1), r, 0.2 + r() * 0.35);
       }
-      if (r() < 0.6) beastSkull(M, px + (r() - 0.5) * 0.4, y + 0.14, pz + (r() - 0.5) * 0.4, r() * 6.3, 0.8 + r() * 0.5);
+      if (r() < 0.6) beastSkull(H, px + (r() - 0.5) * 0.4, y + 0.14, pz + (r() - 0.5) * 0.4, r() * 6.3, 0.8 + r() * 0.5); },
+      (S, d) => { softDress.toys(S, px, y, pz, wide, far, Math.min(6, n * 0.6), d); if (d() < 0.5) softDress.duck(S, px, y, pz, d() * 6.3, 0.9 + d() * 0.5); });
     } else if (p < bones + 0.1 && name !== "bone") {
       // Lumps of meat swept to the side
-      for (let k = 0; k < 4; k++) lump(M, px + (r() - 0.5) * 0.7, y, pz + (r() - 0.5) * 0.7, 0.1 + r() * 0.2, r, r() < 0.5 ? L.mince : L.flesh);
+      dress(M, (H) => { for (let k = 0; k < 4; k++) lump(H, px + (r() - 0.5) * 0.7, y, pz + (r() - 0.5) * 0.7, 0.1 + r() * 0.2, r, r() < 0.5 ? L.mince : L.flesh); }, (S, d) => { for (let k = 0; k < 3; k++) softDress.toadstool(S, px + (d() - 0.5) * 0.8, y, pz + (d() - 0.5) * 0.8, 0.13 + d() * 0.14, d); });
     } else if (p < bones + 0.17 && (name === "iron" || name === "acid" || name === "furnace" || name === "cold")) {
       // A drum
       const R = 0.3, H = 0.95, layer = [L.rust, L.iron, L.copper][r() * 3 | 0];
@@ -592,7 +605,7 @@ export function buildCity(map, { rich = 2 } = {}) {
         M.lathe([[0, -0.34, L.membrane, 0.6], [0.2, -0.24, L.membrane, 0.6], [0.3, 0, L.membrane, 0.6], [0.2, 0.28, L.membrane, 0.4], [0.06, 0.4, L.membrane, 0]], { sides: 12, glow: 0.8 });
         M.pal = 0;
       } else {
-        chain(M.at(0, 0, 0), x, z, ceil[i], ly + 0.35), M.at(x, ly, z);
+        M.at(0, 0, 0), dress(M, (H) => chain(H, x, z, ceil[i], ly + 0.35), (S) => softDress.string(S, x, z, ceil[i], ly + 0.35)), M.at(x, ly, z);
         M.lathe([[0.5, -0.06, L.rust], [0.52, -0.02, L.rust], [0.3, 0.2, L.rust], [0.12, 0.32, L.iron], [0.1, 0.45, L.iron], [0, 0.46, L.iron]], { sides: 14 });
         M.pal = c;
         M.lathe([[0, -0.24, L.tile, 1], [0.13, -0.17, L.tile, 1], [0.17, -0.02, L.tile, 1], [0.1, 0.12, L.tile, 1]], { sides: 10, glow: 1 });
@@ -662,7 +675,7 @@ export function buildCity(map, { rich = 2 } = {}) {
   const pools = [];
   for (let i = 0; i < w * h; i++) if (tiles[i] === "~") pools.push(i);
   return {
-    chunks: chunks.map((m, k) => (m.n ? { ...m.done(), cx: k % CW, cy: (k / CW) | 0 } : null)).filter(Boolean),
+    chunks: chunks.map((m, k) => { const t = twins.get(m); return m.n ? { ...m.done(), cx: k % CW, cy: (k / CW) | 0, hard: t.hard.n ? t.hard.done() : null, soft: t.soft.n ? t.soft.done() : null } : null; }).filter(Boolean),
     acid: acid.done(), lamps, emitters, fans, pools,
     survey: { ceil: S.ceil, deep: S.deep, top: S.top, low: S.low, grinder, theme: S.theme, area: S.area },
   };

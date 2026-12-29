@@ -3,7 +3,7 @@ import * as THREE from "./lib/three.js";
 import { LIGHT_GLSL, LIGHTS, solid, surface, U } from "./glsl.js";
 
 const V = THREE.Vector3, rnd = Math.random, r2 = (a) => (rnd() - 0.5) * 2 * a;
-export const K = { drop: 0, mist: 1, spark: 2, smoke: 3, fire: 4, flash: 5, ember: 6, ring: 7, beam: 8, bolt: 9, chunk: 10 };
+export const K = { drop: 0, mist: 1, spark: 2, smoke: 3, fire: 4, flash: 5, ember: 6, ring: 7, beam: 8, bolt: 9, chunk: 10, fly: 11, zed: 12 };
 
 const PVS = /* glsl */ `
 precision highp sampler3D;
@@ -17,6 +17,9 @@ void main() {
   if (k == 8) { p = aPos.xyz; vel = aVel.xyz; }
   else { float e = drag > .001 ? (1. - exp(-drag * age)) / drag : age; p = aPos.xyz + aVel.xyz * e; p.y -= .5 * g * age * age; vel = aVel.xyz * exp(-drag * age); vel.y -= g * age; }
   float s = (uSoft > .5 && (k == 0 || k == 10) ? 1.5 : 1.) * mix(aLook.x, aLook.y, k == 4 || k == 3 || k == 1 ? sqrt(t) : t);
+  float ph = aLook.w * 6.283;
+  if (k == 11) p += vec3(sin(age * 2.3 + ph), .5 * sin(age * 4.1 + ph * 3.), cos(age * 1.9 + ph * 2.)) * .45 * min(age, 1.); // a butterfly never goes straight
+  if (k == 12) p.x += sin(age * 2. + ph) * .12;
   vec4 c = viewMatrix * vec4(p, 1.); vec2 q = position.xy; v = q; vT = t; vS = aLook.w; vK = k;
   if (k == 0 || k == 2 || k == 9 || k == 10 || k == 8) {
     vec3 d = k == 8 ? aVel.xyz : vel * (k == 0 ? .013 : k == 9 ? .03 : .022); vec4 b = viewMatrix * vec4(p + d, 1.);
@@ -24,7 +27,9 @@ void main() {
     vec2 a2 = c.xy / max(-c.z, .05), b2 = b.xy / max(-b.z, .05), dir = b2 - a2; float l = length(dir); dir = l > 1e-5 ? dir / l : vec2(1., 0.);
     vec4 o = mix(c, b, q.y * .5 + .5); vec2 n = vec2(-dir.y, dir.x);
     float w = max(s, -o.z * .0011); o.xy += n * q.x * w + dir * q.y * w * (k == 8 ? 0. : 1.); c = o;
-  } else { float a = aLook.w * 6.283 + (k == 3 ? t * (aLook.w - .5) * 2. : 0.); if (k == 4) a *= .15; mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a)); c.xy += m * q * s; }
+  } else if (k == 11) { float a = .7 * sin(age * 1.7 + ph), b = .22 + .78 * abs(cos(age * 13. + ph)); s *= smoothstep(0., .12, t) * smoothstep(1., .85, t); c.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * (q * vec2(b, 1.)) * s; }
+  else if (k == 12) { float a = .25 * sin(age * 2. + ph); c.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * q * s; }
+  else { float a = aLook.w * 6.283 + (k == 3 ? t * (aLook.w - .5) * 2. : 0.); if (k == 4) a *= .15; mat2 m = mat2(cos(a), sin(a), -sin(a), cos(a)); c.xy += m * q * s; }
   gl_Position = projectionMatrix * c;
   vC = aCol;
   if (k == 0 || k == 1 || k == 3 || k == 10) vC.rgb *= textureLod(uLight, (p - uBoxAt) * uBoxPer, 0.).rgb * (k == 3 ? .55 : .62) + .01;
@@ -35,6 +40,12 @@ const PFS = /* glsl */ `
 in vec2 v; in vec4 vC; flat in int vK; in float vT, vS; out vec4 o; uniform sampler2D uNoise; uniform float uTime, uSoft;
 void main() {
   float r = length(v), a = 0., add = 0.; vec3 c = vC.rgb;
+  if (vK == 11) { // a butterfly: two wings a side, a pale spot in each, and a dark body
+    vec2 w = vec2(abs(v.x), v.y), u = (w - vec2(.5, .34)) * mat2(.86, .5, -.5, .86) / vec2(.54, .36), l = (w - vec2(.36, -.42)) / vec2(.32, .36); float A = length(u), B = length(l), e = min(A, B);
+    float body = length(v / vec2(.075, .52)), feel = abs(w.x - (v.y - .45) * .42) + step(.95, v.y) + step(v.y, .45); if (e > 1. && body > 1. && feel > .035) discard;
+    c = mix(c, c * .42, smoothstep(.74, .86, e)); c = mix(c, vec3(1.1), smoothstep(.34, .26, length(u - vec2(.35, .1))) + smoothstep(.4, .3, B)); if (body < 1. || e > 1.) c = vec3(.1, .05, .09); o = vec4(c, 1.); return; }
+  if (vK == 12) { // the letter Z
+    vec2 w = abs(v); float d = min(abs(w.y - .72) + step(.78, w.x), abs(v.x * .92 - v.y * .92) * .72 + step(.72, w.y)); a = smoothstep(.22, .15, d) * smoothstep(0., .15, vT) * smoothstep(1., .6, vT); float in_ = smoothstep(.13, .08, d); if (a < .01) discard; o = vec4(mix(vec3(.3, .14, .42), c, in_) * a, a); return; }
   if (uSoft > .5) { // nothing wet: paper confetti, powder and puffs
     vec3 k = (.5 + .42 * cos(6.2832 * (vS + vec3(0., .36, .66)))) * vec3(1., .9, 1.) + vec3(.12, .06, .12);
     if (vK == 0 || vK == 10) { if (r > 1.) discard; o = vec4(k, 1.) * min(1., vC.a * 1.4); return; }
@@ -91,7 +102,7 @@ export class Effects {
     this.dry = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.dryMat), this.dry.frustumCulled = false;
     this.flatScene = new THREE.Scene(), (this.flatCam = new THREE.Camera()), (this.dryAt = 0), (this.dryN = 0);
     // ---- what sticks to walls ----
-    this.WN = 220, this.wi = 0;
+    this.WN = 320, this.wi = 0;
     const wg = new THREE.InstancedBufferGeometry();
     wg.setAttribute("position", g.attributes.position), wg.setIndex([0, 1, 2, 0, 2, 3]);
     this.wbuf = new THREE.InstancedInterleavedBuffer(Float32Array.from({ length: this.WN * 8 }, (_, k) => (k % 8 === 3 ? 0 : -99)), 8); // unused ones have no size, or each would be drawn as an unseen sheet 99 m wide
@@ -100,11 +111,11 @@ export class Effects {
       glslVersion: THREE.GLSL3, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -8, side: THREE.DoubleSide, uniforms: { ...U }, defines: { NL: LIGHTS },
       vertexShader: `in vec4 aA, aB; uniform float uTime, uCut; out vec2 v; out vec3 vP, vN; out float vS, vAge; void main(){ vec3 n = vec3(aB.x, 0., aB.y), t = vec3(-aB.y, 0., aB.x); vec3 p = aA.xyz + t * position.x * aA.w + vec3(0., 1., 0.) * position.y * aA.w * 1.35; p.y = min(p.y, uCut); v = position.xy; vP = p; vN = n; vS = aB.z; vAge = uTime - aB.w; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
       fragmentShader: `${LIGHT_GLSL} in vec2 v; in vec3 vP, vN; in float vS, vAge; out vec4 o; uniform sampler2D uNoise; uniform float uGain;
-        void main(){ if (vAge < 0. || vAge > 90.) discard; float r = length(v * vec2(1., 1.2) - vec2(0., .25)); float n = texture(uNoise, v * .3 + vS).g * .6 + texture(uNoise, v * .75 + vS * 3.).b * .5;
+        void main(){ if (vAge < 0. || vAge > 240.) discard; float r = length(v * vec2(1., 1.2) - vec2(0., .25)); float n = texture(uNoise, v * .3 + vS).g * .6 + texture(uNoise, v * .75 + vS * 3.).b * .5;
           float m = smoothstep(.62, .2, r + (n - .5) * 1.1) + smoothstep(.68, .8, texture(uNoise, v * .9 + vS * 5.).b) * smoothstep(1., .5, length(v));
           float d = texture(uNoise, vec2(v.x * .9 + vS, vS)).b, run = min(1., vAge * .35); float len = .25 - smoothstep(.5, .85, d) * 1.2 * run; m += step(.52, d) * smoothstep(.0, .06, .3 - v.y) * smoothstep(len - .04, len + .04, v.y) * smoothstep(.5, .75, d) * step(abs(v.x), .6);
-          m *= .55 + .9 * texture(uNoise, v * .5 + vS * 2.).r; float a = smoothstep(.34, .56, m) * smoothstep(90., 70., vAge); if (a < .02) discard;
-          if (uSoft > .5) { vec4 k = confetti(v * vS * .05 + v * .9 + vS, smoothstep(.2, .9, m) * .7); if (k.a < .05) discard; o = vec4(lit(vP, normalize(vN), normalize(vN), normalize(cameraPosition - vP), pow(k.rgb, vec3(1.7)), .9, 0., 1., .4, vec3(0.)) * uGain, k.a * smoothstep(90., 70., vAge)); return; }
+          m *= .55 + .9 * texture(uNoise, v * .5 + vS * 2.).r; float a = smoothstep(.34, .56, m) * smoothstep(240., 200., vAge); if (a < .02) discard;
+          if (uSoft > .5) { vec4 k = confetti(v * vS * .05 + v * .9 + vS, smoothstep(.2, .9, m) * .7); if (k.a < .05) discard; o = vec4(lit(vP, normalize(vN), normalize(vN), normalize(cameraPosition - vP), pow(k.rgb, vec3(1.7)), .9, 0., 1., .4, vec3(0.)) * uGain, k.a * smoothstep(240., 200., vAge)); return; }
           float e = .02; vec3 V = normalize(cameraPosition - vP), N = normalize(vN + vec3(dFdx(m) , dFdy(m), 0.) * .3);
           float fresh = exp(-vAge * .03); vec3 c = lit(vP, normalize(vN), N, V, mix(vec3(.045, .009, .006), vec3(.115, .003, .004), fresh), mix(.5, .16, fresh), 0., .9, 0., vec3(0.));
           o = vec4(c * uGain, a * .94); }` });
@@ -123,6 +134,7 @@ export class Effects {
     // ---- meat that flies ----
     this.meat = surface({ wet: 1 });
     this.gibs = ["gib0", "gib1", "gib2", "bonebit"].map((n) => { const m = new THREE.InstancedMesh(place.kit[n], this.meat, 70); m.frustumCulled = false, (m.count = 0), scene.add(m); return { m, list: [] }; });
+    this.lens = Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, -99)), (this.lensAt = 0), (this.lensDue = 0); // drops on the glass: across, up, size, when
     this.lamps = [], this.shake = 0, this.emit = place.data.emitters.map((e) => ({ ...e, next: rnd() * 3 })), this.near = new V();
     this.m4 = new THREE.Matrix4(), this.sounds = null;
   }
@@ -157,6 +169,12 @@ export class Effects {
         if (k % 3 === 0) { const x = p.x + vx * fall, z = p.z + vz * fall; if (!this.place.blocked(x, z)) this.splat(x, z, 0.08 + rnd() * 0.22, 0.5, 1, rnd() * 6, 1, fall); }
       }
       for (let k = 0; k < Math.ceil(this.much * (1 + q)); k++) this.put(K.mist, p.x, p.y, p.z, dir.x * 1.6 + r2(0.5), dir.y * 1.4 + 0.5 + r2(0.5), dir.z * 1.6 + r2(0.5), 0.35 + rnd() * 0.3, 0.08, 0.35 + 0.28 * q, [0.15, 0.005, 0.006], { a: 0.7, drag: 2.5 });
+    }
+    // Onto the glass we look through, when it is right in front of us
+    const d2 = p.distanceToSquared(this.near), T = U.uTime.value;
+    if (!U.uSoft.value && power > 0.9 && d2 < 30 && T > this.lensDue) {
+      this.lensDue = T + 0.5;
+      for (let k = 0; k < (d2 < 9 || power > 2 ? 2 : 1); k++) { const a = rnd() * 6.3, r = 0.5 + rnd() * 0.42; this.lens[this.lensAt++ % 6].set(0.5 + Math.cos(a) * r * 0.55, 0.52 + Math.sin(a) * r * 0.5, 0.035 + rnd() * 0.05 * Math.min(2, power), T); } // toward the edges, so that the fight stays in view
     }
     // Onto the wall behind
     for (let k = 0; k < 0.5 + q * 0.7; k++) {
@@ -194,6 +212,12 @@ export class Effects {
     for (let k = 0; k < 13 * power * Math.max(0.5, this.much); k++) this.gib(v0.set(p.x + r2(0.3), p.y + r2(0.3), p.z + r2(0.3)), v1.set(r2(5), 2 + rnd() * 6, r2(5)).multiplyScalar(0.6 + power * 0.35), (0.07 + rnd() * 0.13) * (0.7 + power * 0.4));
     for (let k = 0; k < 5; k++) { const a = k * 1.257 + rnd(); this.bleed(p, v1.set(Math.cos(a), 0.6, Math.sin(a)), 2.2 * power); }
     this.splat(p.x, p.z, 1.5 * power, 0.9, 0), this.splat(p.x, p.z, 2.3 * power, 0.7, 1);
+  }
+
+  /** Butterflies: what becomes of a fight in the gentle view. */
+  flutter(p, n, wide = 0.4) {
+    if (this.far(p)) return;
+    for (let k = 0; k < Math.ceil(n * Math.max(0.5, this.much)); k++) this.put(K.fly, p.x + r2(wide), p.y + r2(wide * 0.7), p.z + r2(wide), r2(1.5), 0.7 + rnd() * 1.3, r2(1.5), 3 + rnd() * 3.5, 0.12 + rnd() * 0.12, 0.13 + rnd() * 0.08, WINGS[Math.floor(rnd() * WINGS.length)], { drag: 0.35, wait: rnd() * rnd() * 1.2 });
   }
 
   begin() { this.cn = 0; }
@@ -289,4 +313,5 @@ export class Effects {
     r.setRenderTarget(null);
   }
 }
+const WINGS = [[1, 0.42, 0.62], [1, 0.7, 0.16], [0.42, 0.62, 1], [0.7, 0.45, 1], [1, 0.45, 0.25], [0.3, 0.8, 0.72]];
 const v0 = new V(), v1 = new V(), q0 = new THREE.Quaternion(), UP = new V(0, 1, 0);

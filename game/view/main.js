@@ -3,7 +3,7 @@ import * as THREE from "./lib/three.js";
 import { lightBox, materials, mirrorRoom, noiseTexture } from "./assets.js";
 import { BODIES } from "./bodies.js";
 import { Watch } from "./camera.js";
-import { Cast, SHADE } from "./cast.js";
+import { Cast, GRISLY, SHADE } from "./cast.js";
 import { Effects } from "./effects.js";
 import { skinGeometry } from "./flesh.js";
 import { setMaterialQuality, U } from "./glsl.js";
@@ -105,7 +105,7 @@ async function wear(which) {
   for (const b of BODIES) from[b].forEach((g, k) => (twin.set(g, to[b][k]), (geos[b][k] = to[b][k])));
   for (const k in place.softKit) { const g = which === "gentle" ? place.softKit[k] : place.hardKit[k]; twin.set(place.kit[k], g), (place.kit[k] = g); }
   scene.traverse((o) => { const g = twin.get(o.geometry); if (g) o.geometry = g; });
-  look = which, (U.uSoft.value = look === "gentle" ? 1 : 0), sounds.wear(look), document.documentElement.classList.replace(which === "gentle" ? "harsh" : "gentle", which);
+  place.dress(which === "gentle"), (look = which), (U.uSoft.value = look === "gentle" ? 1 : 0), sounds.wear(look), document.documentElement.classList.replace(which === "gentle" ? "harsh" : "gentle", which);
 }
 U.uNoise.value = noiseTexture(), (U.uEnv.value = mirrorRoom(renderer));
 const paints = materials(renderer, size, () => tick(0.01));
@@ -128,9 +128,9 @@ async function begin(m) {
   const l = data.light; [U.uLight.value, U.uDir.value] = lightBox(l);
   U.uBoxAt.value.set(0, l.y0, 0), U.uBoxPer.value.set(1 / l.size[0], 1 / (l.y1 - l.y0), 1 / l.size[2]), U.uMapPer.value.set(1 / (m.map.w * 2), 1 / (m.map.h * 2));
   place = new Place(scene, m.map, m.movers, data, look === "gentle"), (fx = new Effects(scene, place, renderer, m.map)), (cast = new Cast(scene, place, fx, geos)), (marks = new Marks(scene, place)), (watch = new Watch(camera, place, cast, canvas)), (glass = new Glass(watch, sounds, wear));
-  sounds.look = look, (fx.sounds = sounds), (glass.wall = hello.wall ?? []), (cast.on.arrive = (c) => { watch.welcome(c), glass.arrive(c); });
+  sounds.look = look, (post.final.uniforms.uLens.value = fx.lens), (fx.sounds = sounds), (glass.wall = hello.wall ?? []), (cast.on.arrive = (c) => { watch.welcome(c), glass.arrive(c); });
   cast.on.die = (e, c, by) => { watch.died(c, by), glass.died(e, c, by); };
-  let slowFor = 0; watch.on.slow = (s) => { if (cast.lag < 5) slowFor = s; }, (begin.slow = (dt) => { slowFor -= dt, (cast.slow = slowFor > 0 ? 0.35 : 1); });
+  let slowFor = 0, pace = 0.35; watch.on.slow = (s, c) => { if (cast.lag >= 5) return; const worst = look === "harsh" && GRISLY.has(c?.how); slowFor = worst ? s * 1.5 : s, (pace = worst ? 0.2 : 0.35); }, (begin.slow = (dt) => { slowFor -= dt, (cast.slow = slowFor > 0 ? pace : 1); }); // the worst deaths, in the harsh view, slower and longer
   climb(rung), (tier = null), climb(rung);
   renderer.setRenderTarget(shadow.rt), renderer.clear(), renderer.setRenderTarget(null); // so that its picture exists even if the first view is from above
   for (const o of opened) place.changed(...o);
@@ -184,7 +184,7 @@ const seen = new THREE.Vector3(); let hit = 0;
 function loop(t) {
   const now = performance.now() / 1000, ms = t - last, dt = Math.min(0.1, Math.max(0.001, ms / 1000)); last = t, frame++;
   if (frame > 20) measure(ms);
-  begin.slow(dt), (U.uTime.value += dt * (cast.slow < 1 ? 0.35 : 1)), renderer.info.reset();
+  begin.slow(dt), (U.uTime.value += dt * cast.slow), renderer.info.reset();
   const c0 = watch.dying ?? cast.all.get(watch.who);
   let c;
   fx.begin(), place.step(dt, U.uTime.value), cast.step(dt, now, camera, c0 ?? null);
@@ -194,7 +194,7 @@ function loop(t) {
   if (eyes) c.mat.uniforms.uShow.value &= ~2, (c.mat.uniforms.uLoose.value = 1); else if (watch.wore) watch.wore.mat.uniforms.uLoose.value = -1; watch.wore = eyes ? c : null;
   // It sees a little better in the dark than we do
   if (eyes) { const e = camera.matrixWorld.elements; fx.lamps.push({ x: camera.position.x - e[8] * 0.6, y: camera.position.y + 0.25, z: camera.position.z - e[10] * 0.6, c: [1.5, 1.35, 1.15], r: 11, life: 0, t: 0, power: 1 }); }
-  U.uNear.value = eyes || watch.above ? 0 : 1.5, place.look(camera, watch.above), fx.step(dt * (cast.slow < 1 ? 0.35 : 1), camera), marks.step(cast, watch.who, watch.mode, watch.above && !globalThis.grinder.pose, watch.mapZoom);
+  U.uNear.value = eyes || watch.above ? 0 : 1.5, place.look(camera, watch.above), fx.step(dt * cast.slow, camera), marks.step(cast, watch.who, watch.mode, watch.above && !globalThis.grinder.pose, watch.mapZoom);
   const f = post.final.uniforms;
   // Blows to the one we follow are felt on the glass
   const pain = c && watch.mode !== "map" ? (c.dead ? Math.max(0, 0.7 - c.dead.t) : c.pain ?? 0) * (watch.mode === "eyes" ? 1 : watch.mode === "follow" ? 0.55 : 0.18) : 0;
