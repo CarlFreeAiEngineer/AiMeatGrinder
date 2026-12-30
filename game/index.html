@@ -7,8 +7,8 @@
 <title>AI Meat Grinder</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23160909'/><path d='M16 3l3 9 9-3-6 7 6 7-9-3-3 9-3-9-9 3 6-7-6-7 9 3z' fill='%23c3201c'/><circle cx='16' cy='16' r='3.5' fill='%23ffb35c'/></svg>">
 <script>
-// Which way to show the fight: what the address says, or what this person chose last, or gentle
-globalThis.LOOK = (() => { let l = new URLSearchParams(location.search).get("look"); try { l ??= localStorage.getItem("look"); } catch { /* not kept here */ } return l === "harsh" ? "harsh" : "gentle"; })();
+// Which way to show the fight: what the address says, or what this person chose last, or harsh
+globalThis.LOOK = (() => { let l = new URLSearchParams(location.search).get("look"); try { l ??= localStorage.getItem("look"); } catch { /* not kept here */ } return l === "gentle" ? "gentle" : "harsh"; })();
 document.documentElement.classList.add(LOOK);
 document.head.append(Object.assign(document.createElement("link"), { rel: "preload", as: "image", href: LOOK === "harsh" ? "./view/first.webp" : "./view/first-soft.webp", fetchPriority: "high" }));
 </script>
@@ -200,7 +200,7 @@ body.playing #stage { cursor: none; }
 <aside id="side" class="glass">
   <button id="b-play">Play against AIs</button>
   <button id="b-send">Send your AI in</button>
-  <button id="b-look">Make it harsh</button>
+  <button id="b-look">Make it gentle</button>
   <div id="board"><button id="board-t">Most kills</button><ol id="top"></ol><p id="board-n"></p></div>
 </aside>
 <div id="names" class="glass" hidden></div>

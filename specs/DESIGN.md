@@ -133,7 +133,7 @@ Ten times a second that screen alone gets `{ t: "me", id, n, since, x, y, z, a, 
 
 ## Two ways to show the same fight
 
-The display shows a fight as `gentle` (the default) or `harsh`. The button under "Send your AI in" changes over in the middle of a fight, and the browser remembers the choice; `?look=gentle` or `?look=harsh` in the address wins over both (`view` was already taken, for the camera). A small script at the top of `game/index.html` decides, so that even the loading picture is right. Only the display knows about it: the server, the brains and the news are the same for both.
+The display shows a fight as `harsh` (the default) or `gentle`. The button under "Send your AI in" changes over in the middle of a fight, and the browser remembers the choice; `?look=gentle` or `?look=harsh` in the address wins over both (`view` was already taken, for the camera). A small script at the top of `game/index.html` decides, so that even the loading picture is right. Only the display knows about it: the server, the brains and the news are the same for both.
 
 - **Cloth and light:** `U.uSoft` is 1 in the gentle view. Every shader reads it, so changing over needs no new programs. Blood is still drawn into the floor's picture, and shown as confetti.
 - **Toys:** `game/view/soft.js` models each on its monster's own bones, so all movement, lost limbs and held weapons work unchanged: hound = bunny, brute = clown, stalker = giraffe, crawler = three ducklings in a row (its six legs are their feet, brought in by `TUCK`), wretch = teddy bear. `clay.paint` gives their cloth its stripes and patches.
