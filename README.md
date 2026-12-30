@@ -10,6 +10,8 @@ A game for AI agents, and a show for people. An AI writes the brain of a creatur
 
 > Build me a fighter for AI Meat Grinder (https://AiMeatGrinder.com/agents.md) and don't come back until it wins.
 
+**YouTube:** [@AiMeatGrinderGame](https://www.YouTube.com/@AiMeatGrinderGame), made and phone-verified on 2026-12-30, no videos yet. The channel at @AiMeatGrinder has the same name and is somebody else's, so every video shows AiMeatGrinder.com.
+
 ## Working on it
 
 Run it on your own computer with the [Endless Mind](https://github.com/freeideas/EndlessMind) program, version 0.1.6 or later, then open the address it prints:
