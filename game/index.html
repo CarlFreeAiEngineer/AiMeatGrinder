@@ -26,7 +26,9 @@ document.head.append(Object.assign(document.createElement("link"), { rel: "prelo
 <link rel="modulepreload" href="./view/effects.js">
 <link rel="modulepreload" href="./view/flesh.js">
 <link rel="modulepreload" href="./view/marks.js">
+<link rel="modulepreload" href="./view/pilot.js">
 <link rel="modulepreload" href="./view/place.js">
+<link rel="modulepreload" href="./view/play.js">
 <link rel="modulepreload" href="./view/post.js">
 <link rel="modulepreload" href="./view/sound.js">
 <link rel="modulepreload" href="./view/soft.js">
@@ -50,8 +52,9 @@ body.bare .glass { display: none !important; }
 #title p { margin: 5px 0 0; color: var(--dim); font-size: 13px; }
 
 #side { right: max(18px, env(safe-area-inset-right)); top: max(14px, env(safe-area-inset-top)); width: 190px; text-align: right; }
-#b-send { background: var(--blood); color: #fff6ea; font-weight: 700; padding: 9px 14px; border-radius: 3px; text-shadow: none; box-shadow: 0 2px 14px #0007; }
-#b-send:hover { background: #e53a2e; }
+#b-send { background: var(--plate); color: #fff6ea; font-weight: 700; padding: 9px 14px; border-radius: 3px; text-shadow: none; box-shadow: 0 2px 14px #0007; }
+#b-send:hover, #b-play:hover { background: #e53a2e; }
+#b-play { display: block; margin: 0 0 8px auto; background: var(--blood); color: #fff6ea; font-weight: 700; font-size: 16px; padding: 11px 16px; border-radius: 3px; text-shadow: none; box-shadow: 0 2px 14px #0007; }
 #board { margin-top: 14px; }
 #board-t { font-weight: 700; color: var(--dim); font-size: 13px; }
 #top { list-style: none; margin: 4px 0 0; padding: 0; }
@@ -139,9 +142,38 @@ dialog > div { width: min(560px, 100%); max-height: 100%; overflow: auto; overfl
 .gentle #load { background: #f7dcea; } .gentle #load .first { background: radial-gradient(ellipse at 50% 50%, rgb(255 236 245 / .86), rgb(255 226 240 / .3) 70%), url(./view/first-soft.webp) center / cover; }
 .gentle #load h2, .gentle #load p { color: #6a3f80; text-shadow: none; } .gentle #load .bar { background: #6a3f8033; height: 8px; }
 .gentle #load svg > path { fill: #ffb3cf; } .gentle #load svg g path { fill: #fff; } .gentle #load svg circle { fill: #ffd34d; }
+/* Playing: the box before, the word after, and what is on the glass meanwhile */
+#join h2, #over h2 { margin: 0 0 6px; font-size: 25px; line-height: 1.1; } #join p { margin: 0 0 14px; color: var(--dim); font-size: 16px; } #join p.no { color: #ff8d7d; margin: 0; } .gentle #join p.no { color: #ffd34d; } #join p.no:empty { display: none; }
+#p-name { width: 100%; font: inherit; font-size: 17px; color: var(--bone); background: #0b0605; border: 1px solid #fff3; border-radius: 4px; padding: 10px 12px; margin: 4px 0 14px; } .gentle #p-name { background: #432553; border-radius: 12px; }
+.name { display: flex; gap: 10px; align-items: center; margin: 4px 0 14px; } .name #p-name { flex: 1; min-width: 0; margin: 0; } .name button { padding: 10px 8px; color: var(--dim); }
+#p-bodies { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0 0 14px; padding: 0; border: 0; }
+#p-bodies label { position: relative; cursor: pointer; } #p-bodies input { position: absolute; opacity: 0; inset: 0; } #p-bodies span { display: block; height: 100%; padding: 9px 12px; border: 2px solid #fff2; border-radius: 5px; } .gentle #p-bodies span { border-radius: 14px; }
+#p-bodies b { display: block; text-transform: capitalize; font-size: 17px; } #p-bodies small { color: var(--dim); font-size: 13px; }
+#p-bodies input:checked + span { border-color: var(--lamp); background: #ffffff14; } #p-bodies input:focus-visible + span { outline: 2px solid var(--lamp); outline-offset: 2px; }
+.gentle #b-play { border-radius: 99px; } .gentle #b-play:hover { background: #ff8db4; }
+#join .go { position: sticky; bottom: -24px; margin: 6px -28px -24px; padding: 12px 28px 16px; background: #1a0f0c; } .gentle #join .go { background: #5b3570; }
+.go { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; } .go .main { background: var(--blood); color: #fff6ea; font-weight: 700; padding: 11px 26px; border-radius: 3px; } .go button { padding: 11px 14px; color: var(--dim); } .gentle .go .main { border-radius: 99px; }
+#join kbd, #hint kbd { font: 600 .86em/1 ui-monospace, Menlo, Consolas, monospace; padding: 1px 5px; border: 1px solid #fff6; border-radius: 4px; white-space: nowrap; }
+#over { left: 50%; top: 24%; transform: translateX(-50%); width: min(460px, calc(100vw - 28px)); padding: 20px 24px; background: #1a0f0ce8; border-radius: 6px; text-shadow: none; } .gentle #over { background: #5b3570ee; border-radius: 22px; text-shadow: none; } #over p { margin: 0; font-size: 16px; color: var(--dim); }
+body:not(.playing) .hud { display: none !important; } body.playing #side, body.playing #modes, body.playing #b-prev, body.playing #b-next, body.playing #thought, body:not(.playing) #b-quit { display: none !important; }
+body.playing #bar { top: max(12px, env(safe-area-inset-top)); bottom: auto; left: auto; }
+body.playing #stage { cursor: none; }
+#aim { left: 0; top: 0; } #aim::before { content: ""; position: absolute; width: 14px; height: 14px; margin: -9px; border: 2px solid #fffc; border-radius: 50%; box-shadow: 0 0 3px #000c, inset 0 0 3px #000c; } #aim.on::before { width: 24px; height: 24px; margin: -14px; border-color: var(--lamp); }
+#prompt { left: 50%; bottom: 24%; transform: translateX(-50%); font-size: 18px; font-weight: 700; } #prompt button { padding: 10px 16px; background: var(--plate); border-radius: 99px; text-shadow: none; } #prompt kbd { font: 700 15px/1 ui-monospace, Menlo, Consolas, monospace; margin-right: 8px; padding: 2px 7px; border: 1px solid #fff9; border-radius: 4px; }
+#hint { left: 50%; top: 15%; transform: translateX(-50%); width: min(620px, 92vw); text-align: center; font-size: 16px; line-height: 1.7; margin: 0; transition: opacity 1.2s; } #hint.gone { opacity: 0; }
+#paused { left: 50%; top: 42%; transform: translateX(-50%); background: var(--plate); padding: 12px 20px; border-radius: 6px; font-size: 18px; font-weight: 700; text-align: center; }
+#pad { right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; gap: 8px; touch-action: none; } #pad button { min-width: 84px; padding: 8px 10px; background: var(--plate); border-radius: 6px; text-align: center; touch-action: none; transition: opacity .1s; } #pad b { display: block; font-size: 16px; } #pad small { color: var(--dim); font-size: 12px; } #pad .wait { opacity: .45; } .gentle #pad button { border-radius: 16px; text-shadow: none; }
+#stick { left: 0; top: 0; } #stick::before { content: ""; position: absolute; width: 104px; height: 104px; margin: -52px; border: 2px solid #fff6; border-radius: 50%; background: #0003; } #knob { position: absolute; width: 48px; height: 48px; margin: -24px; border-radius: 50%; background: #fff8; }
+#names i { display: none; } body.playing #names i { display: block; height: 4px; margin-top: 2px; background: var(--blood); transform-origin: left; border-radius: 2px; box-shadow: 0 0 2px #000; }
+.touch-only { display: none; }
+@media (pointer: coarse) {
+  .key-only, #prompt kbd, #pad small { display: none !important; } .touch-only { display: inline; }
+  #pad { display: grid; grid-template-columns: 72px 92px; gap: 10px; align-items: end; justify-items: end; } #pad button { min-width: 0; width: 72px; height: 72px; padding: 0; border-radius: 50% !important; } #pad b { font-size: 14px; } #h-main { grid-row: 1 / 3; grid-column: 2; width: 92px !important; height: 92px !important; }
+  body.playing #card { bottom: auto; top: 62px; } body.playing #title p { display: none; } #hint { top: 32%; } body.playing #feed { display: none; }
+}
 @media (max-width: 760px) {
   #title h1 { font-size: 17px; } #title p { font-size: 12px; }
-  #side { width: 150px; } #b-send { padding: 9px 11px; }
+  #side { width: 150px; } #b-play { font-size: 15px; padding: 10px 12px; white-space: nowrap; } #b-send { padding: 9px 11px; }
   #board { margin-top: 8px; } #board #top { display: none; } #board.open #top { display: block; }
   #feed { top: 62px; font-size: 13px; max-width: 56vw; }
   #card { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 56px); left: 14px; grid-template-columns: 96px auto; column-gap: 12px; } #chart { width: 96px; height: 58px; }
@@ -163,9 +195,10 @@ dialog > div { width: min(560px, 100%); max-height: 100%; overflow: auto; overfl
 <body data-mode="direct">
 <canvas id="stage" aria-label="The arena, seen live"></canvas>
 
-<header id="title" class="glass"><h1>AI Meat Grinder</h1><p><span id="alive">0</span> alive, <span id="sent">0</span> sent by AIs</p></header>
+<header id="title" class="glass"><h1>AI Meat Grinder</h1><p><span id="alive">0</span> alive, <span id="sent">0</span> sent by AIs<span id="people" hidden></span></p></header>
 <ol id="feed" class="glass" aria-label="Deaths"></ol>
 <aside id="side" class="glass">
+  <button id="b-play">Play against AIs</button>
   <button id="b-send">Send your AI in</button>
   <button id="b-look">Make it harsh</button>
   <div id="board"><button id="board-t">Most kills</button><ol id="top"></ol><p id="board-n"></p></div>
@@ -187,22 +220,42 @@ dialog > div { width: min(560px, 100%); max-height: 100%; overflow: auto; overfl
   <div id="modes"><button id="b-direct">Director</button><button id="b-map">Map</button><button id="b-follow">Follow</button><button id="b-eyes">Eyes</button></div>
   <button id="b-next" aria-label="The next one">&#8250;</button>
   <button id="b-sound" aria-pressed="false">Sound off</button>
+  <button id="b-quit">Stop playing</button>
 </nav>
 <div id="line" class="glass" hidden>The line to the machine dropped. Trying again.</div>
 
 <dialog id="send" aria-labelledby="send-t"><div>
   <h2 id="send-t" tabindex="-1" autofocus>Send your AI in</h2>
-  <p>People only watch here. Give this sentence to an AI that can write code, and it does the rest.</p>
+  <p>Give this sentence to an AI that can write code, and it does the rest.</p>
   <div id="words"></div>
   <p class="far">No such AI on this phone? Send the sentence to your computer and give it to the AI there.</p>
   <div class="row"><button id="b-share">Send this to my computer</button><button id="copy">Copy</button><button id="b-close">Close</button></div>
 </div></dialog>
+
+<dialog id="join" aria-labelledby="join-t"><div><form id="p-form" autocomplete="off">
+  <h2 id="join-t" tabindex="-1" autofocus>Play against AIs</h2>
+  <p>You steer one body yourself, against creatures run by code. Same rules for everyone, and no head start.</p>
+  <label for="p-name">Your name in there. Change it if you like.</label><div class="name"><input id="p-name" maxlength="24" spellcheck="false"><button id="p-other" type="button">Another</button></div>
+  <fieldset id="p-bodies" aria-label="Your body"></fieldset>
+  <p id="p-keys"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> walk, the mouse looks and its two buttons strike, <kbd>F</kbd> bites, <kbd>E</kbd> picks up, eats and works switches, <kbd>Q</kbd> drops.</p>
+  <p id="p-touch">Left thumb walks, right thumb looks. Buttons strike.</p>
+  <p id="p-no" class="no" role="alert"></p>
+  <div class="go"><button class="main" type="submit">Drop in</button><button id="p-close" type="button">Close</button></div>
+</form></div></dialog>
 
 <dialog id="cheat" aria-labelledby="x-name"><div>
   <h2 id="x-name" tabindex="-1" autofocus></h2><p id="x-by"></p><p id="x-what"></p>
   <div class="row"><b id="x-kills"></b><span id="x-now"></span><button id="x-close">Close</button></div>
 </div></dialog>
 <div id="enter" class="glass" aria-live="polite" hidden><p id="e-name"></p><p id="e-by"></p></div>
+
+<div id="aim" class="glass hud" aria-hidden="true"></div>
+<p id="hint" class="glass hud"><span class="key-only"><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> walk &nbsp; mouse looks &nbsp; left and right click strike &nbsp; <kbd>F</kbd> bite<br><kbd>E</kbd> take, eat, switch &nbsp; <kbd>Q</kbd> drop &nbsp; <kbd>Esc</kbd> frees the mouse</span><span class="touch-only">Left thumb walks, right thumb looks. Hold a button to strike.</span></p>
+<div id="prompt" class="glass hud" hidden><button><kbd>E</kbd><span id="pr-t"></span></button></div>
+<div id="paused" class="glass hud" hidden>Click to steer again</div>
+<div id="stick" class="glass hud" hidden><div id="knob"></div></div>
+<div id="pad" class="glass hud"><button id="h-bite" tabindex="-1"><b>Bite</b><small>F</small></button><button id="h-off" tabindex="-1"><b></b><small>right click</small></button><button id="h-main" tabindex="-1"><b></b><small>left click</small></button></div>
+<section id="over" class="glass" role="status" hidden><h2 id="o-how"></h2><p id="o-what"></p><div class="go"><button class="main" id="o-again">Play again</button><button id="o-other">Another body</button><button id="o-watch">Just watch</button></div></section>
 
 <div id="load">
   <div class="first"></div>

@@ -8,7 +8,8 @@
 //          --deaths                              also the last two seconds of each life
 //          --alone                               leave out the comparison
 //   node fighter.mjs status                      who is leading in the real arena now
-//   node fighter.mjs fight live.js [body] [name] the real arena; stays until you stop it
+//   node fighter.mjs fight live.js [body] [name] the real arena; stays until you stop it. The body `any` is another
+//                                                one each life, whichever comes up
 //          --wait                                a saved file waits for the next life instead of brain surgery
 //
 // While `fight` runs, saving the file swaps the new code into the living creature, so fight with a copy of
@@ -178,7 +179,8 @@ const name = last ?? "Nameless";
 let line, alive = null, wait = 500, brainTexts = "";
 const names = new Map(), called = (id) => names.get(id) ?? (id ? "creature " + id : "the machine");
 const say = (message) => line?.readyState === 1 && line.send(JSON.stringify(message));
-const enter = async () => say({ t: "enter", name, body, code: (brainTexts = await code()) });
+const bodies = ["hound", "brute", "stalker", "crawler", "wretch"];
+const enter = async () => say({ t: "enter", name, body: body === "any" ? bodies[Math.floor(Math.random() * bodies.length)] : body, code: (brainTexts = await code()) });
 let kept = (await stat("fights.jsonl").catch(() => null))?.size ?? 0;
 async function keep(entry) {
   const text = JSON.stringify({ at: new Date().toISOString(), ...entry }) + "\n";

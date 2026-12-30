@@ -38,7 +38,8 @@ const NS = "http://www.w3.org/2000/svg";
 
 const PAGES = ["Most kills", "Best ever", "Wall of exploits"];
 
-const maker = (owner) => (owner && owner !== "Guest" ? "made by " + owner : "made by a guest");
+const maker = ({ owner, human, id }, mine) => (id && id === mine ? "steered by you" : human ? "steered by a person" : madeBy(owner));
+const madeBy = (owner) => (owner && owner !== "Guest" ? "made by " + owner : "made by a guest");
 
 export class Glass {
   constructor(watch, sounds, wear) {
@@ -74,7 +75,7 @@ export class Glass {
     };
     addEventListener("keydown", (e) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if ($("send").open || $("cheat").open) return;
+      if (document.querySelector("dialog[open]") || document.body.classList.contains("playing")) return;
       const m = { 1: "direct", 2: "map", 3: "follow", 4: "eyes", d: "direct", m: "map", f: "follow", e: "eyes" }[e.key.toLowerCase()];
       if (m) watch.set(m); else if (e.key.toLowerCase() === "v") { const l = ["direct", "map", "follow", "eyes"]; watch.set(l[(l.indexOf(watch.mode) + 1) % 4]); }
       else if (e.key === "ArrowRight") watch.next(1); else if (e.key === "ArrowLeft") watch.next(-1); else if (e.key.toLowerCase() === "s") this.sound(); else if (e.key.toLowerCase() === "h") document.body.classList.toggle("bare");
@@ -99,7 +100,7 @@ export class Glass {
     const box = $("card"); box.hidden = !c || this.w.mode === "map"; if (box.hidden) return;
     const i = c.info;
     if (this.shown !== c.id) {
-      this.shown = c.id, ($("c-name").textContent = i.name), ($("c-owner").textContent = i.stray ? "Stray" : maker(i.owner)), ($("c-body").textContent = say(c.body));
+      this.shown = c.id, ($("c-name").textContent = i.name), ($("c-owner").textContent = i.stray ? "Stray" : maker(i, this.w.mine)), ($("c-body").textContent = say(c.body));
       const s = $("chart"); s.replaceChildren(); this.cuts = {};
       const add = (d, part, line) => { const p = document.createElementNS(NS, "path"); p.setAttribute("d", d), p.setAttribute("class", line ? "line" : "cut"), s.append(p); return p; }, k = CHART[c.body];
       this.cuts.legs = k.legs.map((d) => add(d, "leg", true)); if (k.tail) add(k.tail, "tail", true).classList.add("tail");
@@ -126,7 +127,8 @@ export class Glass {
     while (o.children.length > l.length) o.lastChild.remove();
     l.forEach((c, k) => { const b = o.children[k].firstChild; b.onclick = () => c.id && this.w.set("follow", c.id), (b.className = (c.id === this.w.who ? "me " : "") + (c.brand ? "owned" : "stray")), (b.style.color = c.brand?.css ?? ""); if (b.children[0].textContent !== c.info.name) b.children[0].textContent = c.info.name; if (b.children[1].textContent !== String(c.info.kills)) b.children[1].textContent = c.info.kills; });
     set("alive", String(cast.all.size));
-    set("sent", String([...cast.all.values()].filter((one) => !one.stray && !one.info?.stray).length));
+    const own = [...cast.all.values()].filter((one) => !one.info.stray), people = own.filter((one) => one.info.human).length;
+    set("sent", String(own.length - people)), ($("people").hidden = !people), set("people", `, ${people} ${people === 1 ? "person" : "people"}`);
   }
   /** The third page: cheats that AI fighters found, each with a name of its own. */
   async cheats() {
@@ -144,14 +146,15 @@ export class Glass {
   }
   /** Somebody sent a creature in: say its name, large. */
   arrive(c) {
-    const b = $("enter"); $("e-name").textContent = c.info.name, ($("e-by").textContent = maker(c.info.owner) + ", a " + say(c.body)), b.style.setProperty("--brand", c.brand.css);
+    if (c.info.human && document.body.classList.contains("playing")) return; // no big letters across the view of someone who is steering
+    const b = $("enter"); $("e-name").textContent = c.info.name, ($("e-by").textContent = maker(c.info) + ", a " + say(c.body)), b.style.setProperty("--brand", c.brand.css);
     b.hidden = false, b.classList.remove("on"), void b.offsetWidth, b.classList.add("on"), clearTimeout(this.gone), (this.gone = setTimeout(() => (b.hidden = true), 4600));
   }
   /** Names over the heads of those seen from above, and of those sent by AIs from anywhere. */
   names(cast, camera, above) {
     const box = $("names"); let n = 0; const map = above && this.w.mode === "map"; box.hidden = false;
     const taken = [], small = innerWidth < 700, v = new THREE.Vector3();
-    const l = (map ? [...cast.all.values()] : this.w.above ? [] : [...cast.all.values()].filter((c) => c.brand && c.id !== this.w.who && c.mesh.visible && c.far < 24)).sort((a, b) => (b.id === this.w.who) - (a.id === this.w.who) || (a.info.stray ? 1 : 0) - (b.info.stray ? 1 : 0) || b.info.kills - a.info.kills);
+    const l = (map ? [...cast.all.values()] : this.w.above ? [] : [...cast.all.values()].filter((c) => (c.brand || this.w.steer) && c.id !== this.w.who && c.mesh.visible && c.far < (c.brand ? 24 : 13))).sort((a, b) => (b.id === this.w.who) - (a.id === this.w.who) || (a.info.stray ? 1 : 0) - (b.info.stray ? 1 : 0) || b.info.kills - a.info.kills);
     for (const c of l) {
       if (!map) { if (!(c.lookDue > performance.now())) c.lookDue = performance.now() + 180, (c.inSight = this.w.place.reach(v.copy(c.pos).setY(c.pos.y + c.r.height), camera.position, 0.05) > 0.93); if (!c.inSight) continue; v.set(c.pos.x, c.pos.y + c.r.height * 1.9 + 0.35, c.pos.z).project(camera); if (v.z > 1) continue; }
       else v.set(c.pos.x, 5, c.pos.z).project(camera);
@@ -160,7 +163,8 @@ export class Glass {
       if (!small && ((x < 300 && y < 230) || (x > innerWidth - 220 && y < 270))) continue;
       if (taken.some((t) => Math.abs(t[0] - x) < (t[2] + w) / 2 + 4 && Math.abs(t[1] - ly) < h) || (small && n >= 14 && this.w.mapZoom > 0.6)) continue;
       taken.push([x, ly, w]);
-      const e = (this.labels[n] ??= box.appendChild(Object.assign(el("div"), { innerHTML: "<span></span><b></b>" })));
+      const e = (this.labels[n] ??= box.appendChild(Object.assign(el("div"), { innerHTML: "<span></span><b></b><i></i>" })));
+      if (this.w.steer) e.children[2].style.transform = `scaleX(${Math.max(0, (c.hp ?? 100) / 100)})`; // how much is left of it
       e.hidden = false, (e.className = c.brand ? "owned" : "stray"), (e.style.color = c.brand?.css ?? ""), (e.style.transform = `translate(${x.toFixed(1)}px,${ly.toFixed(1)}px) translate(-50%,-50%)`);
       if (e.children[0].textContent !== c.info.name) e.children[0].textContent = c.info.name; const k = c.info.kills ? String(c.info.kills) : ""; if (e.children[1].textContent !== k) e.children[1].textContent = k;
       n++;
@@ -173,4 +177,9 @@ export class Glass {
     this.names(cast, camera, above);
   }
 }
+/** The sentence for the end of one creature, as the feed would tell it. */
+export const words = {
+  say,
+  ended(m, name) { const soft = U.uSoft.value; return m.by && m.byName ? `${m.byName} ${(soft ? HOW_SOFT : HOW)[m.how] ?? (soft ? "hugged" : "killed")} ${name}` : `${name} ${(soft ? ALONE_SOFT : ALONE)[m.how] ?? (soft ? "lay down" : "died")}`; },
+};
 const set = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; };

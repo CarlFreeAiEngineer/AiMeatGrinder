@@ -86,7 +86,7 @@ export class Cast {
       case "movers": return this.place.told(e.m);
       case "moved": for (const [id, x, y, z] of e.i) { const i = this.items.get(id); if (i) i.to.set(x, z, y), i.body && (i.body.drag = i.to, i.body.dead && (i.body.dead.moved = true)), i.loose && (i.loose.to = i.to); } return;
       case "hit": return c && this.hit(e, c);
-      case "limb": return c && this.limb(e, c);
+      case "limb": if (c) this.limb(e, c); if (e.item) this.item(e.item); return; // it lies there even if nobody saw it come off
       case "die": return c && this.die(e, c);
       case "shot": return this.shot(e);
       case "item": return e.gone ? this.dropItem(e.id) : this.item(e.item);
@@ -118,7 +118,7 @@ export class Cast {
     const part = c.lose(e.part === "legs" ? "leg" : e.part);
     if (part < 0) return;
     const l = this.cut(c, part, v1.set(e.vx ?? 0, e.vz ?? 3, e.vy ?? 0));
-    if (e.item) l.item = e.item, this.items.get(e.item) && this.tie(this.items.get(e.item), l);
+    if (e.item) l.item = e.item.id, this.item(e.item); // which finds the part just cut, and ties the two together
     this.on.limb?.(e, c), this.fx.sounds?.at("tear", c.pos), this.fx.sounds?.cry(c, 1), this.warm(e.x, e.y, 1);
   }
   /** Turn a part of a creature into a thing of its own. */
@@ -275,7 +275,8 @@ export class Cast {
     while (this.queue.length && this.queue[0][0] <= this.tick) { const [, e] = this.queue.shift(); try { this.happen(e); } catch (err) { console.error(e.e, err); } }
     const fx = this.fx, eye = camera.position, list = [], tan = Math.tan((camera.fov * Math.PI) / 360) / Math.tan(0.54);
     for (const c of this.all.values()) {
-      const s = this.at(c.id); if (!s) continue;
+      let s = this.at(c.id); if (!s) continue;
+      if (this.own?.id === c.id) s = this.own.at(s); // the one steered from this screen is where its pilot has it
       const d = Math.hypot(s.x - eye.x, s.z - eye.y, s.y - eye.z) * tan;
       // Look at whom it fights, or whatever it has marked
       const foe = this.all.get(c.foe) ?? null, mark = c.info.marks?.find((m) => m.kind === "target");

@@ -25,7 +25,7 @@ const MACHINES = new Set(["grinder", "crusher", "saw", "fire", "acid", "door", "
  * @typedef {{ id: number, kind: string, x: number, y: number, z: number, n: number, body?: string, part?: string, of?: number }} ItemView
  * @typedef {{ view: ItemView, x: number, y: number, z: number, pad: number, gone: number, moved: boolean }} Item `gone` is the tick it rots away, or 0
  * @typedef {{
- *   id: number, name: string, owner: string, body: string, stray: boolean, table: import("./tables.js").Body,
+ *   id: number, name: string, owner: string, body: string, stray: boolean, human?: boolean, table: import("./tables.js").Body,
  *   x: number, y: number, z: number, a: number, vx: number, vy: number, vz: number, kx: number, ky: number,
  *   air: boolean, peak: number, head: number, trunk: number, armL: number, armR: number, legs: number, energy: number,
  *   main: Held | null, off: Held | null, kills: number, strayKills: number, shoves: number, damage: number, born: number,
@@ -124,7 +124,7 @@ export function createWorld(seed, secret = practiceSecret(seed)) {
 /** The number of the tile at a place. @param {number} x @param {number} y */
 const tileAt = (x, y) => clamp(Math.floor(y / TILE), 0, SIZE - 1) * SIZE + clamp(Math.floor(x / TILE), 0, SIZE - 1);
 
-/** Whether a tile stops a creature whose feet are at `z`. @param {World} world @param {number} i @param {number} z */
+/** Whether a tile stops a creature whose feet are at `z`. @param {Ground} world @param {number} i @param {number} z */
 const stops = (world, i, z) => world.solid[i] === 1 || world.floor[i] > z + STEP_UP;
 
 /**
@@ -159,8 +159,8 @@ export function clear(world, x, y, z, toX, toY, toZ) {
   return cast(world, x, y, z, (toX - x) / far, (toY - y) / far, (toZ - z) / far, far) >= far;
 }
 
-/** Move a round thing by a step, sliding along whatever stops it. @param {World} world @param {{ x: number, y: number, z: number }} thing @param {number} r @param {number} dx @param {number} dy */
-function slide(world, thing, r, dx, dy) {
+/** Move a round thing by a step, sliding along whatever stops it. @param {Ground} world @param {{ x: number, y: number, z: number }} thing @param {number} r @param {number} dx @param {number} dy */
+export function slide(world, thing, r, dx, dy) {
   const parts = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.4));
   for (let k = 0; k < parts; k++) {
     let x = thing.x + dx / parts;
@@ -463,7 +463,7 @@ function runItems(world) {
   }
 }
 
-/** How hard the Drain pulls at this distance from its middle, in metres a second. @param {World} world @param {number} away */
+/** How hard the Drain pulls at this distance from its middle, in metres a second. @param {Pick<World, "surge">} world @param {number} away */
 function pullAt(world, away) {
   if (away < DRAIN.radius) return PULL.inside;
   if (away > PULL.near) return 0;
@@ -578,8 +578,8 @@ function die(world, c, by, how) {
   for (const held of [c.main, c.off]) if (held) letFall(world, held, c.x + world.rand() - 0.5, c.y + world.rand() - 0.5);
 }
 
-/** What a creature strikes with in a slot now, or null. @param {Creature} c @param {Slot} slot */
-function attackOf(c, slot) {
+/** What a creature strikes with in a slot now, or null. @param {Pick<Creature, "table" | "armR" | "armL" | "main" | "off">} c @param {Slot} slot */
+export function attackOf(c, slot) {
   if (slot === "bite") return c.table.bite;
   if (c.table.arm && (slot === "main" ? c.armR : c.armL) <= 0) return null;
   const held = c[slot];
@@ -788,7 +788,7 @@ function runShots(world) {
 
 /**
  * Drop a new creature in at a chute away from the fighting.
- * @param {World} world @param {{ name: string, owner: string, body: string, stray: boolean }} who
+ * @param {World} world @param {{ name: string, owner: string, body: string, stray: boolean, human?: boolean }} who
  */
 export function spawn(world, who) {
   const table = BODIES[who.body];
@@ -830,16 +830,17 @@ export function remove(world, c) {
   die(world, c, 0, "trapdoor");
 }
 
-/** @param {World} world @param {Creature} c */
-function live(world, c) {
-  const { tick, rand } = world;
+/**
+ * One tick of turning, walking and being pushed. The display runs this too, for the creature a person
+ * steers, so that it answers at once: it may use nothing here but what `Walker` and `Ground` name.
+ * @typedef {Pick<Creature, "table" | "x" | "y" | "z" | "a" | "vx" | "vy" | "kx" | "ky" | "air" | "legs" | "stun" | "frozen" | "eats" | "wantX" | "wantY" | "wantA"> & { swing: { attack: { reach?: number, dash?: number } } | null }} Walker
+ * @typedef {Pick<World, "tick" | "solid" | "floor" | "surge">} Ground
+ * @param {Ground} world @param {Walker} c
+ */
+export function walk(world, c) {
+  const { tick } = world;
   const { table } = c;
   const awake = tick >= c.frozen && tick >= c.stun;
-  if (c.twitch && awake) {
-    // A brain that broke: the body jerks about until another is sent.
-    if (tick % 8 === 0) (c.wantX = rand() - 0.5), (c.wantY = rand() - 0.5), (c.wantA = rand() * 6);
-    c.attack = null;
-  }
   let speed = table.speed * (0.2 + (0.8 * Math.ceil(c.legs / table.leg)) / table.legs);
   if (c.swing && !c.swing.attack.dash) speed *= c.swing.attack.reach !== undefined ? 0.75 : 0.6;
   let tx = 0;
@@ -878,6 +879,20 @@ function live(world, c) {
   if (Math.hypot(c.x - oldX, c.y - oldY) < 0.02 && (c.kx || c.ky)) c.kx = c.ky = 0;
   c.kx = Math.abs(c.kx) < 0.05 ? 0 : c.kx * SLOW;
   c.ky = Math.abs(c.ky) < 0.05 ? 0 : c.ky * SLOW;
+}
+
+/** @param {World} world @param {Creature} c */
+function live(world, c) {
+  const { tick, rand } = world;
+  const { table } = c;
+  const awake = tick >= c.frozen && tick >= c.stun;
+  if (c.twitch && awake) {
+    // A brain that broke: the body jerks about until another is sent.
+    if (tick % 8 === 0) (c.wantX = rand() - 0.5), (c.wantY = rand() - 0.5), (c.wantA = rand() * 6);
+    c.attack = null;
+  }
+  const away = Math.hypot(DRAIN.x - c.x, DRAIN.y - c.y);
+  walk(world, c);
 
   const at = tileAt(c.x, c.y);
   const ground = world.floor[at];
@@ -1083,7 +1098,7 @@ function stateOf(world, c) {
 /** A creature in full, as everyone has been told of it. @param {Creature} c @param {number} [state] */
 function told(c, state = STATE.falling) {
   const { parts, energy, held, thought, marks, path } = c.told;
-  return { id: c.id, name: c.name, owner: c.owner, body: c.body, stray: c.stray, x: round(c.x), y: round(c.y), z: round(c.z), a: round(c.a), hp: healthOf(c), parts, energy, held, kills: c.kills, born: c.born, thought, marks, path, state };
+  return { id: c.id, name: c.name, owner: c.owner, body: c.body, stray: c.stray, ...(c.human ? { human: true } : {}), x: round(c.x), y: round(c.y), z: round(c.z), a: round(c.a), hp: healthOf(c), parts, energy, held, kills: c.kills, born: c.born, thought, marks, path, state };
 }
 
 /**

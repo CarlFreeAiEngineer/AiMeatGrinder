@@ -11,7 +11,8 @@ import { Marks } from "./marks.js";
 import { Place } from "./place.js";
 import { Post } from "./post.js";
 import { Sounds } from "./sound.js";
-import { Glass } from "./ui.js";
+import { Player } from "./play.js";
+import { Glass, words } from "./ui.js";
 
 const ask = new URLSearchParams(location.search), $ = (id) => document.getElementById(id);
 const phone = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 820;
@@ -27,7 +28,7 @@ canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(), setTime
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, 0.07, 160), post = new Post(renderer), sounds = new Sounds();
 let look = globalThis.LOOK; // how the same fight is shown; index.html decides, before anything is drawn
 U.uSoft.value = look === "gentle" ? 1 : 0;
-let place, cast, fx, watch, glass, marks, geos, frame = 0, last = 0, ready = false, hello = null, starting = false;
+let place, cast, fx, watch, glass, player, marks, geos, frame = 0, last = 0, ready = false, hello = null, starting = false;
 
 // ---- how much to draw ----
 // Each rung asks a little less of the machine. `px` is the most points drawn, in millions.
@@ -128,6 +129,7 @@ async function begin(m) {
   const l = data.light; [U.uLight.value, U.uDir.value] = lightBox(l);
   U.uBoxAt.value.set(0, l.y0, 0), U.uBoxPer.value.set(1 / l.size[0], 1 / (l.y1 - l.y0), 1 / l.size[2]), U.uMapPer.value.set(1 / (m.map.w * 2), 1 / (m.map.h * 2));
   place = new Place(scene, m.map, m.movers, data, look === "gentle"), (fx = new Effects(scene, place, renderer, m.map)), (cast = new Cast(scene, place, fx, geos)), (marks = new Marks(scene, place)), (watch = new Watch(camera, place, cast, canvas)), (glass = new Glass(watch, sounds, wear));
+  player = new Player({ cast, place, watch, glass, camera, canvas, words, send: (m) => server?.send(m) });
   sounds.look = look, (post.final.uniforms.uLens.value = fx.lens), (fx.sounds = sounds), (glass.wall = hello.wall ?? []), (cast.on.arrive = (c) => { watch.welcome(c), glass.arrive(c); });
   cast.on.die = (e, c, by) => { watch.died(c, by), glass.died(e, c, by); };
   let slowFor = 0, pace = 0.35; watch.on.slow = (s, c) => { if (cast.lag >= 5) return; const worst = look === "harsh" && GRISLY.has(c?.how); slowFor = worst ? s * 1.5 : s, (pace = worst ? 0.2 : 0.35); }, (begin.slow = (dt) => { slowFor -= dt, (cast.slow = slowFor > 0 ? pace : 1); }); // the worst deaths, in the harsh view, slower and longer
@@ -187,7 +189,7 @@ function loop(t) {
   begin.slow(dt), (U.uTime.value += dt * cast.slow), renderer.info.reset();
   const c0 = watch.dying ?? cast.all.get(watch.who);
   let c;
-  fx.begin(), place.step(dt, U.uTime.value), cast.step(dt, now, camera, c0 ?? null);
+  fx.begin(), place.step(dt, U.uTime.value), player.frame(Math.min(0.5, ms / 1000)), cast.step(dt, now, camera, c0 ?? null);
   if (globalThis.grinder.pose) globalThis.grinder.pose(camera, U.uTime.value), (c = null), (place.top.visible = false), (U.uCut.value = 1000); else c = watch.step(dt, U.uTime.value);
   // Through its own eyes, a creature does not see its own head
   const eyes = watch.mode === "eyes" && c && !c.dead && !watch.from;
@@ -197,7 +199,7 @@ function loop(t) {
   U.uNear.value = eyes || watch.above ? 0 : 1.5, place.look(camera, watch.above), fx.step(dt * cast.slow, camera), marks.step(cast, watch.who, watch.mode, watch.above && !globalThis.grinder.pose, watch.mapZoom);
   const f = post.final.uniforms;
   // Blows to the one we follow are felt on the glass
-  const pain = c && watch.mode !== "map" ? (c.dead ? Math.max(0, 0.7 - c.dead.t) : c.pain ?? 0) * (watch.mode === "eyes" ? 1 : watch.mode === "follow" ? 0.55 : 0.18) : 0;
+  const pain = c && watch.mode !== "map" ? (c.dead ? Math.max(0, 0.7 - c.dead.t) : c.pain ?? 0) * (watch.mode === "eyes" ? 1 : watch.mode === "follow" || watch.mode === "play" ? 0.55 : 0.18) : 0;
   hit += (pain - hit) * Math.min(1, dt * (pain > hit ? 40 : 5)), (f.uHit.value = hit), (f.uSlow.value += ((cast.slow < 1 ? 1 : 0) - f.uSlow.value) * Math.min(1, dt * 7));
   if (c?.painDir) f.uHitDir.value.set(seen.copy(c.painDir).transformDirection(camera.matrixWorldInverse).x, 0);
   // The eye gets used to dark and bright places
@@ -214,29 +216,32 @@ const half = (h) => { const e = (h >> 10) & 31; return e ? 2 ** (e - 15) * (1 + 
 addEventListener("resize", () => place && fit());
 
 // ---- the line to the server ----
-const heard = [];
+const heard = []; let missed = false;
 function onMessage(m) {
-  if (m.t === "hello") { hello = m, (heard.length = 0); if (place && !starting) { if (m.map.tiles.length === hello.map.tiles.length && same(m.map)) retell(m.map), cast.hello(m); else location.reload(); } else if (!starting) begin(m); }
-  else if (!cast || starting) heard.push(m), heard.length > 100 && heard.shift();
+  if (m.t === "hello") { hello = m, (heard.length = 0), (missed = false); if (place && !starting) { if (m.map.tiles.length === hello.map.tiles.length && same(m.map)) retell(m.map), place.told(m.movers.map((o, k) => [k, o.v])), cast.hello(m), player.hello(m); else location.reload(); } else if (!starting) begin(m); }
+  else if (!cast || starting) heard.push(m), heard.length > 100 && (heard.shift(), (missed = true));
+  // A slow start missed some of the news, and would show things long gone: ask for the whole picture again
+  else if (missed) missed = false, (heard.length = 0), server?.reconnect();
   else { if (heard.length) for (const h of heard.splice(0)) take(h); take(m); }
 }
 /** After a gap in the line: whatever changed in the floor meanwhile. */
 function retell(map) { for (let i = 0; i < map.tiles.length; i++) if (map.floor[i] !== place.map.floor[i] || (map.tiles[i] === "^") !== place.spikes.has(i)) place.changed(i, map.tiles[i], map.floor[i]); }
 const same = (map) => { let n = 0; for (let i = 0; i < map.tiles.length; i++) if (map.tiles[i] !== place.map.tiles[i]) n++; return n < 60; };
-function take(m) { if (m.t === "s") cast.snap(m, performance.now() / 1000); else if (m.t === "e") cast.events(m.list); else if (m.t === "wall") glass.wall = m.wall; }
+function take(m) { if (m.t === "s") cast.snap(m, performance.now() / 1000); else if (m.t === "e") cast.events(m.list); else if (m.t === "wall") glass.wall = m.wall; else if (m.t === "me") player.me(m); else if (m.t === "dead") player.dead(m); else if (m.t === "refused") player.refused(m.why); }
 
 globalThis.grinder = {
   sounds,
-  get ready() { return ready; }, get place() { return place; }, get cast() { return cast; }, get fx() { return fx; }, get watch() { return watch; }, U, post, scene, camera, renderer, climb,
+  get ready() { return ready; }, get place() { return place; }, get cast() { return cast; }, get fx() { return fx; }, get watch() { return watch; }, get player() { return player; }, U, post, scene, camera, renderer, climb,
   fix(e, a, f = 58) { this.pose = (cam) => { cam.position.set(...e), cam.lookAt(...a), (cam.fov = f), (cam.near = 0.07), (cam.far = 200), (watch.above = false), cam.updateProjectionMatrix(), cam.updateMatrixWorld(); }; }, free() { this.pose = null; },
   wear, get look() { return look; },
   hold(on) { renderer.setAnimationLoop(on ? null : loop); }, // for taking pictures
   stats: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, tier, rung, px: [post.w, post.h], shown: cast?.near.length, textures: renderer.info.memory.textures, geometries: renderer.info.memory.geometries, programs: renderer.info.programs.length }),
 };
+let server = null;
 const line = { onMessage, onOpen: () => ($("line").hidden = true), onClose: () => { if (ready) $("line").hidden = false; } };
 if (ask.has("fake")) { const { fakePlay } = await import("../../tests/view/fake.js"); fakePlay(line, Number(ask.get("fake")) || 50, Number(ask.get("seed")) || 5); }
 else {
-  const { play } = await import(new URL("endlessmind/play.js", new URL(".", location.href)).href), server = play(line);
+  const { play } = await import(new URL("endlessmind/play.js", new URL(".", location.href)).href); server = play(line);
   // The machine runs only while a person watches, so a screen in view says so, and one put away says that too
   const tell = () => server.send({ t: "watch", on: !document.hidden }), open = line.onOpen;
   line.onOpen = () => { open(), tell(); };

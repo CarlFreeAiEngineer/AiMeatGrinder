@@ -146,6 +146,10 @@ A Stray always counts. A fighter counts only if it had itself drawn blood: 60 he
 
 `world.noise` holds the last second: `{ tick, x, y, loud, kind }`. A shot's `kind` is its weapon, and it also has `by`, `tx` and `ty`: who fired and where it was going, so a brain can step out from under a mortar shell. Other kinds are `blast`, `slam`, `death`, `grind`, `land`, `switch`, `trapdoor`, `bridge` and `spikes`.
 
+## People
+
+Some creatures are steered by a person, with keys or thumbs: they have `human: true`. They have the same bodies, calls and rules as you, and count as a kill like any fighter. A person sees everything about 0.1 to 0.3 seconds late and turns a view by hand, but gets help with aim.
+
 ## Also worth knowing
 
 - `me` is exact and new every turn. What everyone is told about health of parts, energy and what is held comes at most every 0.3 seconds, thoughts once a second, marks and paths every 0.6 seconds.

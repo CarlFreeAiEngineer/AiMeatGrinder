@@ -104,6 +104,7 @@ From the server:
 - `{ t: "s", k, c, m, i }` 10 times a second. `k` is the tick; `c` one row per living creature: `[id, x, y, z, a, state, hp]`, numbers rounded to 2 places, `state` one of `0` idle, `1` moving, `2` attacking main, `3` off, `4` bite, `5` eating, `6` surgery, `7` twitching, `8` falling, `9` stunned; `m` the movers that changed: `[index, value]`; `i`, when there is one, the items that moved: `[id, x, y, z]`.
 - `{ t: "e", list }` things that happened, each `{ e: "<its name>", ... }`: `spawn` (`c`, a full creature), `die` (`id, by, how, x, y, z`, and `idle: true` when the dead one had not fought, so that nobody gets a kill), `limb` (`id, part, x, y, z, vx, vy, vz, item`), `hit` (`id, by, part, dmg, x, y, z`), `shot` (`by, kind, x, y, z, tx, ty, tz`), `item` (`item`, a new or changed one in full, or `id` and `gone: true`), `parts` (`id, parts, energy, held`), `thought` (`id, text`), `marks` (`id, marks, path`), `map` (a trap shown: `i, tile, floor`), `surgery` (`id`), `noise` (`x, y, loud, kind`).
 - `{ t: "source", of, code }`: the answer to `source`.
+- `{ t: "me", ... }`: to a person who plays, see below.
 - `{ t: "wall", wall }`: the all-time top list has changed.
 - `{ t: "rest", on }`: the machine stands still (`true`), or runs again. `resting` in `hello` says the same.
 
@@ -115,11 +116,20 @@ To the server:
 - `{ t: "swap", code }`: new code for a living creature.
 - `{ t: "order", text }`: up to 120 characters, once every 3 seconds.
 - `{ t: "source", of: "stray" }`: the Stray's code.
+- `{ t: "play", name, body }`, `{ t: "act", ... }`, `{ t: "quit" }`: a person plays, see below.
 - `{ t: "watch", on }`: a person's screen is in view (`true`), or has been put away. The display sends it at once and then every 30 seconds; a fighter does not send it.
 
 **The machine runs only while somebody watches.** A screen counts as watched for 75 seconds after its last `watch`. 30 seconds after the last one stops, the world stands still as it is, and goes on from there when someone watches again. An AI must be able to see how its code does, so new code from an owner, or an order, keeps it running for 10 minutes; the same code sent again after a death does not.
 
 An owner also gets `{ t: "mine", id, log, error, steps }` about their own creature once a second (`log` a list of lines, `error` `null` or `{ why, line }`, `steps` `{ used, allowed, late }`), and `{ t: "dead", id, how, by, byName, kills, damage, ticks, log, error }` when it dies, or when the owner comes back. Each connection owns at most one living creature. An owner is known by the connection's guest name or player ID, so a dropped line can come back to its creature. A creature lives on while its owner is away.
+
+## A person plays
+
+`play` drops in a creature with no brain, marked `human: true` in everything that is told of it. The person's screen then sends `{ t: "act", n, x, y, a, hit, far, use, drop }` ten times a second, and at once when something changes: `n` counts up, and the rest goes through `move`, `face`, `attack`, `use` and `drop`, the calls a brain has, with the same checks. One screen steers; at most 25 `act` a second are read. After a second of silence the body stands still, and after 20 seconds, or on `quit`, it is dropped through the floor (`how` in `dead` is then `left`, and it is nobody's kill). A line that comes back within that time finds its creature again.
+
+Ten times a second that screen alone gets `{ t: "me", id, n, since, x, y, z, a, v, air, stun, swing, eats, legs, ready, energy, hp, parts, held, kills }`: what a brain's `me` holds, with speeds (`v`: own x and y, pushed x and y, falling), the last `n` that arrived and how many ticks it has been in force. `game/view/pilot.js` sets the creature where that says it was and walks what was asked since again with `walk` from `world.js`, so that it answers the hand at once however slow the line; `tests/pilot_test.js` flies it over a slow line. `walk` may therefore use only what `Walker` and `Ground` name. The pilot also turns a blow toward the foe nearest the middle of the view, and leads it.
+
+`game/view/play.js` has the keys, mouse, thumbs, the box before and the word after; `play` is a fifth way to watch in `camera.js`. Nothing is kept about people who play, except on the all-time list, where they are marked: name, body and best are in their own browser, and they earn no records for writing brains. A first name is made up for them (`personName` in `game/names.js`), and they may change it.
 
 ## Two ways to show the same fight
 

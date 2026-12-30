@@ -14,4 +14,4 @@ ssh ordinarydata.com 'cd ~/Desktop/prjx/AiMeatGrinder && git pull --ff-only && s
 
 **Install it:** `sudo cp deploy/*.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now aimeatgrinder`.
 
-**Our two fighters,** Velvet Ruin and Mother Static, run beside it as `aimeatgrinder-fighter@velvet-ruin` and `aimeatgrinder-fighter@mother-static`, each from its folder in `~/.aimeatgrinder-fighters/`. Saving a new `live.js` there swaps the brain. `journalctl -u 'aimeatgrinder*' -f` shows the arena and both of them.
+**Our four fighters,** ChatGPT, Claude, Gemini and Grok, run beside it as `aimeatgrinder-fighter@chatgpt` and so on, each from its folder in `~/.aimeatgrinder-fighters/`, in another body each life (`BODY=any` in `fighter.env`). The names are only names so far: ChatGPT and Gemini have the brain once called Velvet Ruin, Claude and Grok the one called Mother Static. The folders `velvet-ruin` and `mother-static` are the old two, no longer running. Saving a new `live.js` there swaps the brain. `journalctl -u 'aimeatgrinder*' -f` shows the arena and all of them.

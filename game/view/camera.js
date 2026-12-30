@@ -6,6 +6,7 @@ const V = THREE.Vector3, v1 = new V(), v2 = new V(), v3 = new V(), UP = new V(0,
 const smooth = (t) => t * t * (3 - 2 * t), clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const wrap = (a) => a - Math.PI * 2 * Math.floor((a + Math.PI) / (Math.PI * 2));
 const REAR = { hound: [3.5, 1.5, 0.85], brute: [5.6, 2.9, 2.1], stalker: [4.4, 2.3, 1.75], crawler: [3.9, 1.7, 0.55], wretch: [3.6, 1.75, 1.3] };
+const OVER = { hound: 1.75, brute: 3.55, stalker: 3.2, crawler: 1.5, wretch: 2.4 }; // how high the view of whoever steers sits: just over the head
 export const CUT = 4.7; // how high the walls stand when the place is seen from above
 
 const TOUR = { direct: 24, map: 9 }; // seconds in each, until the viewer picks a way to watch
@@ -36,7 +37,7 @@ export class Watch {
 
   input(el) {
     const touches = new Map(); let moved = 0, pinch = 0;
-    el.addEventListener("pointerdown", (e) => { try { el.setPointerCapture(e.pointerId); } catch { /* a made-up pointer */ } touches.set(e.pointerId, [e.clientX, e.clientY]), (moved = 0); });
+    el.addEventListener("pointerdown", (e) => { if (this.steer) return; try { el.setPointerCapture(e.pointerId); } catch { /* a made-up pointer */ } touches.set(e.pointerId, [e.clientX, e.clientY]), (moved = 0); });
     el.addEventListener("pointermove", (e) => {
       const t = touches.get(e.pointerId); if (!t) return;
       const dx = e.clientX - t[0], dy = e.clientY - t[1]; t[0] = e.clientX, t[1] = e.clientY, (moved += Math.abs(dx) + Math.abs(dy));
@@ -45,11 +46,11 @@ export class Watch {
       if (this.mode === "map") { if (moved > 8) this.tour = false; if (e.shiftKey || e.buttons === 2) this.mapYaw -= dx * k, this.mapTilt = clamp(this.mapTilt + dy * k, 0.45, 1.5); else { const s = this.mapSpan() / innerHeight, c = Math.cos(this.mapYaw), n = Math.sin(this.mapYaw); this.mapAt.x -= (dx * c - dy * 1.15 * n) * s, this.mapAt.z -= (dx * n + dy * 1.15 * c) * s; } }
       else { this.orbit.yaw += dx * k, this.orbit.pitch = clamp(this.orbit.pitch + dy * k * 0.7, -0.75, 1.1), (this.orbit.idle = 0); if (this.mode === "direct" && moved > 8) this.set("follow", this.subject?.id ?? this.who); }
     });
-    const up = (e) => { touches.delete(e.pointerId), (pinch = 0); if (e.type === "pointerup" && moved < 9) this.tap(e.clientX, e.clientY); };
+    const up = (e) => { touches.delete(e.pointerId), (pinch = 0); if (e.type === "pointerup" && moved < 9 && !this.steer) this.tap(e.clientX, e.clientY); };
     el.addEventListener("pointerup", up), el.addEventListener("pointercancel", up), el.addEventListener("contextmenu", (e) => e.preventDefault());
     el.addEventListener("wheel", (e) => { e.preventDefault(), this.zoom(Math.exp(clamp(e.deltaY, -80, 80) * 0.004)); }, { passive: false });
   }
-  zoom(k) { this.tour = false; if (this.mode === "map") this.mapZoom = clamp(this.mapZoom * k, 0.22, 1.25); else this.orbit.zoom = clamp(this.orbit.zoom * k, 0.45, 2.6), (this.orbit.idle = 0); }
+  zoom(k) { this.tour = false; if (this.steer) return void (this.orbit.zoom = clamp(this.orbit.zoom * k, 0.6, 1.8)); if (this.mode === "map") this.mapZoom = clamp(this.mapZoom * k, 0.22, 1.25); else this.orbit.zoom = clamp(this.orbit.zoom * k, 0.45, 2.6), (this.orbit.idle = 0); }
   /** Whoever is drawn nearest to a tapped point. */
   tap(x, y) {
     let best = null, near = this.mode === "map" ? 46 : 80;
@@ -155,7 +156,7 @@ export class Watch {
   step(dt, time) {
     this.time = time, (this.turned ??= time);
     const cam = this.camera, o = this.orbit, P = this.pos; let look = null, stiff = 1e9;
-    if (this.hold > 0) { this.hold -= dt; if (this.hold <= 0) { const a = this.after; this.dying = null; if (this.mode !== "direct") { if (a && this.cast.all.has(a.id)) this.show(this.mode, a.id); else this.show("direct"); } this.shot = null; } }
+    if (this.hold > 0) { this.hold -= dt; if (this.hold <= 0) { const a = this.after; this.dying = null; if (this.mode !== "direct") { if (a && this.cast.all.has(a.id)) this.show(this.mode === "play" ? "follow" : this.mode, a.id); else this.show("direct"); } this.shot = null; } }
     // Not in the middle of a death
     if (this.tour && !(this.hold > 0) && !this.dying && time - this.turned > TOUR[this.mode]) this.show(this.mode === "map" ? "direct" : "map");
     let c = this.dying ?? (this.who ? this.cast.all.get(this.who) : null);
@@ -186,7 +187,15 @@ export class Watch {
       this.mapAt.x = clamp(this.mapAt.x, 0, W), this.mapAt.z = clamp(this.mapAt.z, 0, H);
       const z = clamp((this.mapZoom - 0.5) * 2, 0, 1), cx = this.mapAt.x + (W / 2 - this.mapAt.x) * z * 0.9, cz = this.mapAt.z + (H / 2 - this.mapAt.z) * z * 0.9;
       look = v1.set(cx, 0, cz + (innerWidth < innerHeight ? 0 : 0)), P.set(cx - Math.sin(this.mapYaw) * Math.cos(t) * d, Math.sin(t) * d, cz + Math.cos(this.mapYaw) * Math.cos(t) * d), (this.fov = f), (stiff = 10);
-    } else if (!c) return this.show("direct");
+    } else if (!c) { this.show("direct"); return; }
+    else if (this.mode === "play" && this.steer && !this.dying) {
+      // Behind and above the one steered, looking just where the person looks
+      const { yaw, pitch } = this.steer, [d] = REAR[c.body], tall = innerWidth < innerHeight, far = d * 0.98 * o.zoom * (tall ? 1.2 : 1), cp = Math.cos(pitch), sp = Math.sin(pitch), top = OVER[c.body] * c.size;
+      if (this.fresh || this.steady !== c.id) this.aim.copy(c.pos).y += top, (this.steady = c.id); this.aim.set(c.pos.x, this.aim.y + (c.pos.y + top - this.aim.y) * (1 - Math.exp(-dt * 12)), c.pos.z);
+      v1.set(this.aim.x - Math.cos(yaw) * cp * far, this.aim.y + sp * far, this.aim.z - Math.sin(yaw) * cp * far);
+      const r = this.place.reach(this.aim, v1, 0.3); this.boom = r < this.boom ? r : Math.min(r, this.boom + dt * 2.5), P.lerpVectors(this.aim, v1, Math.max(0.12, this.boom));
+      this.smoothYaw = yaw, (look = v2.set(P.x + Math.cos(yaw) * cp * 5, P.y - sp * 5, P.z + Math.sin(yaw) * cp * 5)), (this.fov = tall ? 74 : 66);
+    }
     else if (this.mode === "eyes" && !this.dying) {
       c.joint("head", v1); const f = { hound: 0.3, brute: 0.32, stalker: 0.26, crawler: 0.3, wretch: 0.16 }[c.body] * c.size, up = { hound: 0.16, brute: 0.2, stalker: 0.12, crawler: 0.2, wretch: 0.12 }[c.body];
       const yaw = c.a + c.look.y * 0.6 + o.yaw; this.smoothYaw += wrap(yaw - this.smoothYaw) * (1 - Math.exp(-dt * 11));

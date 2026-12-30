@@ -8,9 +8,9 @@
 
 import { STRAY } from "./brain/stray.js";
 import { BRAIN_BYTES, mind, program, STEPS, think } from "./minds.js";
-import { strayName } from "./names.js";
+import { personName, strayName } from "./names.js";
 import { BODIES, ENERGY, RATE } from "./tables.js";
-import { createWorld, operate, publish, remove, snapshot, spawn, step, view, words } from "./world.js";
+import { calls, createWorld, operate, publish, remove, self, snapshot, spawn, step, view, words } from "./world.js";
 
 const TICK_MS = 1000 / RATE;
 const CATCH_UP = 4; // the most ticks run at once after a delay; time beyond that is let go
@@ -26,6 +26,9 @@ const EVENTS_EACH = 50; // events in one message, so that none is ever longer th
 const MAX_OWNERS = 2000; // the most owners whose records are kept
 const WALL = 20;
 const ORDER = { most: 120, everyMs: 3000, kept: 5 };
+const HANDS_OFF_MS = 1000; // a person who has said nothing for this long lets go of the controls
+const GONE_MS = 20 * 1000; // and after this long their creature is dropped through the floor
+const ACTS = 25; // how many times a second a person may steer
 const LIMITS = { name: 24, code: MAX_CODE, memory: MAX_MEMORY, steps: STEPS, brain: BRAIN_BYTES, buy: ENERGY.buyMost, order: ORDER.most, orderSeconds: ORDER.everyMs / 1000, creatures: CROWD, bodies: Object.keys(BODIES) };
 
 /**
@@ -47,9 +50,13 @@ const FEATS = [
  * @typedef {import("./minds.js").Mind} Mind
  * An owner's record, saved under "o:" and `who`; the code of a living fighter is under "c:" and `who`.
  * @typedef {{ name: string, kills: number, deaths: number, best: number, feats: string[], offered: string[], alive?: { name: string, body: string }, death?: Record<string, unknown> }} Owner
- * @typedef {{ name: string, owner: string, body: string, kills: number, ticks: number, how: string }} Fame
- * @typedef {{ player: Player, tokens: number, at: number, asked: number, watching: number }} Seat `watching` is until when its screen counts as watched
- * @typedef {{ who: string, id: number, mind: Mind, orderAt: number, errorTold: boolean }} Fighter
+ * @typedef {{ name: string, owner: string, body: string, human?: true, kills: number, ticks: number, how: string }} Fame
+ * @typedef {{ player: Player, tokens: number, acts: number, at: number, asked: number, watching: number }} Seat `watching` is until when its screen counts as watched
+ * @typedef {{ who: string, id: number, mind: Mind, orderAt: number, errorTold: boolean, human?: undefined }} Brained
+ * A person steers this one, through the same calls a brain has. `conn` is the screen that steers, `n` the number
+ * of its last message and `since` how many ticks ago that came, `at` when.
+ * @typedef {{ who: string, id: number, mind?: undefined, human: { able: ReturnType<typeof calls>, conn: number, n: number, since: number, at: number, left: boolean } }} Steered
+ * @typedef {Brained | Steered} Fighter
  */
 
 /** Everything the server remembers between calls. */
@@ -131,7 +138,7 @@ function honour(game, c, how) {
   const life = state.life + ":" + c.id;
   const rest = state.wall.filter((entry) => entry.life !== life);
   if (rest.length >= WALL && rest[rest.length - 1].kills >= c.kills) return;
-  rest.push({ life, name: c.name, owner: c.owner, body: c.body, kills: c.kills, ticks: state.world.tick - c.born, how });
+  rest.push({ life, name: c.name, owner: c.owner, body: c.body, ...(c.human ? { human: true } : {}), kills: c.kills, ticks: state.world.tick - c.born, how });
   state.wall = rest.sort((a, b) => b.kills - a.kills || a.ticks - b.ticks).slice(0, WALL);
   game.save("wall", state.wall);
   everyone(game, { t: "wall", wall: wallView() });
@@ -176,11 +183,13 @@ function dropIn(game, who, ownerName, name, body, made) {
   const creature = spawn(world, { name, owner: ownerName, body, stray: false });
   const mine = mind(world, creature, made, {});
   state.minds.set(creature.id, mine);
-  state.fighters.set(who, { who, id: creature.id, mind: mine, orderAt: 0, errorTold: false });
-  for (const seat of seatsOf(who)) tellMine(game, seat.player, /** @type {Fighter} */ (state.fighters.get(who)), []);
+  /** @type {Brained} */
+  const fighter = { who, id: creature.id, mind: mine, orderAt: 0, errorTold: false };
+  state.fighters.set(who, fighter);
+  for (const seat of seatsOf(who)) tellMine(game, seat.player, fighter, []);
 }
 
-/** @param {Game} game @param {Player} player @param {Fighter} fighter @param {string[]} log */
+/** @param {Game} game @param {Player} player @param {Brained} fighter @param {string[]} log */
 function tellMine(game, player, fighter, log) {
   const { error, used, late } = fighter.mind;
   game.send(player, { t: "mine", id: fighter.id, log, error, steps: { used, allowed: STEPS, late } });
@@ -209,7 +218,7 @@ function bury(game) {
   for (const { creature, by, how } of world.deaths.splice(0)) {
     minds.delete(creature.id);
     const killer = world.creatures.get(by);
-    if (killer && !killer.stray) {
+    if (killer && !killer.stray && !killer.human) {
       const fighter = [...fighters.values()].find((fighter) => fighter.id === by);
       if (fighter) {
         const owner = ownerOf(game, fighter.who);
@@ -221,10 +230,16 @@ function bury(game) {
       }
     }
     if (creature.stray) continue;
-    honour(game, creature, how);
     const fighter = [...fighters.values()].find((fighter) => fighter.id === creature.id);
+    honour(game, creature, fighter?.human?.left ? "" : how);
     if (!fighter) continue;
     fighters.delete(fighter.who);
+    if (fighter.human) {
+      // Nothing is kept about people who play: their browser remembers their best.
+      const end = { t: "dead", id: creature.id, how: fighter.human.left ? "left" : how, by: by || null, byName: killer?.name ?? "", kills: creature.kills, damage: Math.round(creature.damage), ticks: world.tick - creature.born };
+      for (const { player } of seatsOf(fighter.who)) game.send(player, end);
+      continue;
+    }
     const death = { t: "dead", id: creature.id, how, by: by || null, byName: killer?.name ?? "", kills: creature.kills, damage: Math.round(creature.damage), ticks: world.tick - creature.born, log: fighter.mind.log.splice(0), error: fighter.mind.error };
     const seats = seatsOf(fighter.who);
     for (const { player } of seats) game.send(player, death);
@@ -239,10 +254,45 @@ function bury(game) {
   }
 }
 
+/** Let go of the controls for a person who has fallen silent, and of the creature when they stay away. @param {Steered} fighter */
+function hold({ id, human }) {
+  const { world } = state;
+  const creature = world.creatures.get(id);
+  if (!creature) return;
+  human.since++;
+  const silent = Date.now() - human.at;
+  if (silent > GONE_MS) {
+    human.left = true;
+    remove(world, creature);
+  } else if (silent > HANDS_OFF_MS) {
+    human.able.move.fn([0, 0]);
+    human.able.attack.fn(["none"]);
+  }
+}
+
+/**
+ * Tell a person exactly how their creature stands, and which of their messages that already answers, so that
+ * the display can work out where it is by now. Everything here is what `me` tells a brain, or follows from it.
+ * @param {Game} game @param {Steered} fighter
+ */
+function tellMe(game, { id, human }) {
+  const { world, seats } = state;
+  const c = world.creatures.get(id);
+  const seat = seats.get(human.conn);
+  if (!c || !seat) return;
+  const fine = (/** @type {number} */ n) => Math.round(n * 1000) / 1000;
+  const { ready, energy, hp, parts, held } = self(world, c);
+  game.send(seat.player, {
+    t: "me", id, n: human.n, since: human.since, x: fine(c.x), y: fine(c.y), z: fine(c.z), a: fine(c.a), v: [c.vx, c.vy, c.kx, c.ky, c.vz].map(fine), air: c.air,
+    stun: Math.max(0, c.stun - world.tick), swing: c.swing && { reach: c.swing.attack.reach, dash: c.swing.attack.dash }, eats: c.eats, legs: c.legs, ready, energy, hp, parts, held, kills: c.kills,
+  });
+}
+
 /** One twentieth of a second. @param {Game} game */
 function tick(game) {
   const { world, minds, fighters } = state;
   stockStrays();
+  for (const fighter of fighters.values()) if (fighter.human) hold(fighter);
   step(world);
   if (world.tick % 2 === 0) {
     publish(world);
@@ -255,6 +305,10 @@ function tick(game) {
     }
     think(world, [...minds.values()]);
     for (const fighter of fighters.values()) {
+      if (fighter.human) {
+        tellMe(game, fighter);
+        continue;
+      }
       const { log, error } = fighter.mind;
       const broke = error !== null && !fighter.errorTold;
       if (world.tick % 20 !== 0 && !broke) continue;
@@ -310,12 +364,52 @@ function enter(game, player, asked) {
   trial(game, player.who, asked.code);
 }
 
+/** Drop a person in, to steer a creature by hand. @param {Game} game @param {Player} player @param {any} asked */
+function join(game, player, asked) {
+  const { fighters, world, coded } = state;
+  if (fighters.has(player.who)) return refuse(game, player, "Your creature is still alive.");
+  if (fighters.size >= CROWD) return refuse(game, player, `The machine is full: ${CROWD} fighters are alive. Try again in a minute.`);
+  if (typeof asked.body !== "string" || !Object.hasOwn(BODIES, asked.body)) return refuse(game, player, `The body must be one of ${LIMITS.bodies.join(", ")}.`);
+  const now = Date.now();
+  if (now - (coded.get(player.who) ?? 0) < 1000) return refuse(game, player, "Wait a second before going in again.");
+  coded.set(player.who, now);
+  if (coded.size > 1000) state.coded = new Map([...coded].filter(([, at]) => now - at < 2000));
+  const creature = spawn(world, { name: words(asked.name, LIMITS.name) || personName(Math.random), owner: words(player.name, LIMITS.name) || "Guest", body: asked.body, stray: false, human: true });
+  fighters.set(player.who, { who: player.who, id: creature.id, human: { able: calls(world, creature), conn: player.conn, n: 0, since: 0, at: now, left: false } });
+  keepTime(game, LINGER_MS);
+}
+
+/**
+ * A person steers: the same calls a brain makes, with the same checks.
+ * @param {Player} player @param {any} asked
+ */
+function act(player, asked) {
+  const fighter = state.fighters.get(player.who);
+  if (!fighter?.human) return;
+  const { human } = fighter;
+  // One screen steers; another of the same person may take over only once that one is gone.
+  if (human.conn !== player.conn) {
+    if (state.seats.has(human.conn)) return;
+    human.conn = player.conn;
+  }
+  const { able } = human;
+  human.n = Number.isSafeInteger(asked.n) ? asked.n : 0;
+  human.since = 0;
+  human.at = Date.now();
+  able.move.fn([asked.x, asked.y]);
+  able.face.fn([asked.a]);
+  able.attack.fn([asked.hit, asked.aim, asked.far]);
+  if (asked.use !== undefined) able.use.fn([asked.use]);
+  if (asked.drop === true) able.drop.fn([]);
+}
+
 /** @param {Game} game @param {Player} player @param {any} asked */
 function swap(game, player, asked) {
   const { world, minds, fighters } = state;
   const fighter = fighters.get(player.who);
   const creature = fighter && world.creatures.get(fighter.id);
   if (!fighter || !creature) return refuse(game, player, "You have no living creature. Send one in with enter.");
+  if (fighter.human) return refuse(game, player, "A person steers this one.");
   if (world.tick < creature.frozen) return refuse(game, player, "It is still in surgery.");
   const made = programFrom(game, player, asked.code);
   if (!made) return;
@@ -341,6 +435,7 @@ function swap(game, player, asked) {
 function order(game, player, asked) {
   const fighter = state.fighters.get(player.who);
   if (!fighter) return refuse(game, player, "You have no living creature to order about.");
+  if (fighter.human) return refuse(game, player, "A person steers this one.");
   const now = Date.now();
   if (now - fighter.orderAt < ORDER.everyMs) return refuse(game, player, `One order every ${ORDER.everyMs / 1000} seconds.`);
   const text = words(asked.text, ORDER.most);
@@ -419,10 +514,11 @@ export default {
       }
       keepOwner(game, player.who, owner);
     }
-    seats.set(player.conn, { player, tokens: 20, at: Date.now(), asked: 0, watching: 0 });
+    seats.set(player.conn, { player, tokens: 20, acts: ACTS, at: Date.now(), asked: 0, watching: 0 });
     game.send(player, hello(player));
     const fighter = fighters.get(player.who);
-    if (fighter) tellMine(game, player, fighter, fighter.mind.log.splice(0));
+    if (fighter?.human && !seats.has(fighter.human.conn)) fighter.human.conn = player.conn;
+    if (fighter?.mind) tellMine(game, player, fighter, fighter.mind.log.splice(0));
     const owner = game.load("o:" + player.who);
     if (owner) {
       const changed = award(game, player, owner);
@@ -446,12 +542,23 @@ export default {
     // Ten messages a second, and a few at once; the rest are dropped unread.
     const now = Date.now();
     seat.tokens = Math.min(20, seat.tokens + ((now - seat.at) * 10) / 1000);
+    seat.acts = Math.min(ACTS, seat.acts + ((now - seat.at) * ACTS) / 1000);
     seat.at = now;
+    if (asked.t === "act") {
+      if (seat.acts >= 1) seat.acts--, act(player, asked);
+      return;
+    }
     if (seat.tokens < 1) return;
     seat.tokens--;
     if (asked.t === "watch") {
       seat.watching = asked.on === false ? 0 : now + WATCH_MS;
       if (seat.watching) keepTime(game, LINGER_MS);
+      return;
+    }
+    if (asked.t === "play") return join(game, player, asked);
+    if (asked.t === "quit") {
+      const human = state.fighters.get(player.who)?.human;
+      if (human) human.at = -Infinity;
       return;
     }
     if (asked.t === "enter") return enter(game, player, asked);

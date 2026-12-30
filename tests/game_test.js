@@ -249,3 +249,102 @@ Deno.test("the machine rests with only fighters connected, and goes on when a pe
   assert(h.due !== null, "an order does");
   h.end();
 });
+
+/** A player's creature as the server last told of it. @param {ReturnType<typeof host>} h @param {any} player */
+const me = (h, player) => h.last(player, "me");
+
+Deno.test("a person steers a creature with the calls a brain has, and is told where it is", () => {
+  const h = host();
+  server.start(h.game);
+  const ada = h.person("a"), eye = h.person("b");
+  server.join(h.game, ada);
+  server.join(h.game, eye);
+  server.message(h.game, ada, { t: "watch", on: true });
+  server.message(h.game, ada, { t: "play", name: "Ada\u202e", body: "constructor" });
+  assert(/body/.test(h.last(ada, "refused").why), "the body is checked");
+  h.run(200);
+  server.message(h.game, ada, { t: "play", name: "Ada\u202e", body: "crawler" });
+  h.run(200);
+  const { id } = me(h, ada);
+  assert(!h.last(eye, "me"), "nobody else is told");
+  const told = (h.got.get(eye.conn) ?? []).filter((m) => m.t === "e").flatMap((m) => m.list).find((e) => e.e === "spawn" && e.c.id === id).c;
+  assert(told.human === true && told.name === "Ada" && !told.stray, "everyone is told that a person steers it");
+  assert(!JSON.stringify(h.got.get(eye.conn)).includes("guest:"), "and never who");
+  // Let it land, then walk toward the middle of the map.
+  let n = 0;
+  const steer = (/** @type {any} */ more, ms = 100) => (server.message(h.game, ada, { t: "act", n: ++n, x: 0, y: 0, a: null, hit: "none", ...more }), h.run(ms));
+  for (let k = 0; k < 15; k++) steer({});
+  const from = me(h, ada);
+  assert(from.n === n && from.since === 2, `the last message is answered: ${from.n} of ${n}, ${from.since}`);
+  for (let k = 0; k < 10 && !h.last(ada, "dead"); k++) steer({ x: Math.cos(from.a), y: Math.sin(from.a), a: from.a, hit: "main" });
+  const to = me(h, ada);
+  assert(Math.hypot(to.x - from.x, to.y - from.y) > 1, "it walks");
+  assert(to.ready.main > 0 && to.energy < 100, "it strikes");
+  for (const junk of [{ x: "1", y: {}, a: [], hit: {}, use: "x", n: "y" }, { x: Infinity, y: NaN, a: 1e300, far: -5 }, { x: 1e308, y: 1e308 }]) steer(junk);
+  assert(Number.isFinite(me(h, ada).x) && Number.isFinite(me(h, ada).a), "whatever is sent");
+  server.message(h.game, ada, { t: "swap", code: QUIET });
+  server.message(h.game, ada, { t: "order", text: "x" });
+  h.run(100);
+  assert(/still alive|person steers/.test(h.last(ada, "refused").why), "it has no brain to change");
+  h.end();
+});
+
+Deno.test("a person who falls silent lets go, comes back within 20 seconds, and is dropped after that", () => {
+  const h = host();
+  server.start(h.game);
+  // Try again when something in the arena kills it first
+  for (let tries = 0; ; tries++) {
+    assert(tries < 20, "never lived long enough");
+    const ada = h.person("a" + tries), eye = h.person("b" + tries);
+    server.join(h.game, ada);
+    server.join(h.game, eye);
+    server.message(h.game, eye, { t: "watch", on: true });
+    server.message(h.game, ada, { t: "play", name: "Ada", body: "brute" });
+    for (let k = 1; k < 12; k++) server.message(h.game, ada, { t: "act", n: k, x: 1, y: 0, a: 0, hit: "none" }), h.run(100);
+    const { id } = me(h, ada);
+    server.leave(h.game, ada);
+    h.run(3000);
+    const row = () => h.last(eye, "s").c.find((/** @type {number[]} */ r) => r[0] === id);
+    if (!row()) continue;
+    const back = h.person("a" + tries);
+    server.join(h.game, back);
+    assert(h.last(back, "hello").you === id, "still theirs");
+    h.run(200);
+    if (!row()) continue;
+    assert(me(h, back).id === id && Math.hypot(...me(h, back).v.slice(0, 2)) < 0.5, "and it stood still");
+    // A second screen of the same person does not take the controls from the first.
+    const second = h.person("a" + tries);
+    server.join(h.game, second);
+    server.message(h.game, second, { t: "act", n: 77, x: 1, y: 0 });
+    h.run(200);
+    if (!row()) continue;
+    assert(me(h, back).n !== 77 && !h.last(second, "me"), "one screen steers");
+    h.run(20_000);
+    const end = h.last(back, "dead");
+    assert(end && !row(), "then it is gone");
+    if (end.how !== "left") continue;
+    assert(end.by === null, "and nobody gets the kill");
+    assert(![...h.saved.keys()].some((key) => key.includes("a" + tries)), "nothing is kept about them");
+    break;
+  }
+  h.end();
+});
+
+Deno.test("a person can stop, and go in again", () => {
+  const h = host();
+  server.start(h.game);
+  const ada = h.person("a");
+  server.join(h.game, ada);
+  server.message(h.game, ada, { t: "watch", on: true });
+  server.message(h.game, ada, { t: "play", body: "hound" });
+  h.run(300);
+  server.message(h.game, ada, { t: "quit" });
+  h.run(300);
+  assert(h.last(ada, "dead").how === "left", "stopped");
+  const was = me(h, ada).id;
+  h.run(1000);
+  server.message(h.game, ada, { t: "play", name: "Two", body: "wretch" });
+  h.run(300);
+  assert(me(h, ada).id !== was, "in again");
+  h.end();
+});
